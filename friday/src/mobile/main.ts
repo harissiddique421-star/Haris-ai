@@ -5,7 +5,7 @@ import { MyraaAudioSession, LIVE_MIC_CONSTRAINTS, LIVE_MIC_HIGHPASS_HZ, base64Ar
 import { MobileLiveTransport, liveResume, liveMic } from './LiveTransport';
 import { voiceGroups, voiceLabel } from './voices';
 import { TaskTracker } from './tasks';
-import { liveRecovery } from './recovery';
+import { liveRecovery, reconnectDelay, ONLINE_WAIT_MS } from './recovery';
 import { parseMobileAction, type MobileAction } from './actions';
 import { EmotionEngine, AVATAR_EMOTION, TONE_HINT } from './emotion';
 import { VoiceTone, type ToneCue } from './voiceTone';
@@ -322,13 +322,22 @@ function showCore() {
   document.querySelector('.gestures')?.setAttribute('hidden', '');
 }
 let liveHealing = '';
+/** What the user said since FRIDAY last answered, so words cut off by a dropped connection are not lost. */
+let unansweredWords = '';
+/** Unanswered words from before a drop, handed to the reconnected call once it is listening. */
+let carryOverWords = '';
+/** A dropped call waiting for the network to come back. */
+let onlineWait: { cancel(): void } | null = null;
+function cancelOnlineWait() { const w = onlineWait; onlineWait = null; w?.cancel(); }
 function liveState(value: LiveState) {
   markActivity();
   if (value === 'disconnected') { thinkingNow = false; toolsRunning = 0; stopCompanion(); } else startCompanion();
   if (value === 'speaking') { heardUserSinceReply = false; checkinPending = false; if (thinkingTimer) { clearTimeout(thinkingTimer); thinkingTimer = null; } }
   queueMicrotask(() => { if (value === "disconnected") stopVision(liveResume.handoff); else updateVisionButtons(); });
   const active = value !== 'disconnected';
-  if (value === 'listening' && liveHealing) { const [type, action] = liveHealing.split(':'); liveHealing = ''; health('live', type, action, 'ok', 'connected again'); }
+  if (value === 'listening' && liveHealing) { const [type, action] = liveHealing.split(':'); liveHealing = ''; health('live', type, action, 'ok', 'connected again');
+    // The user was mid-sentence (or waiting for an answer) when the connection dropped: give FRIDAY their words so the conversation carries on.
+    if (carryOverWords) { const words = carryOverWords; carryOverWords = ''; setTimeout(() => { if (!liveSession || liveSession.getState() === 'disconnected') return; orchestrator.phonePrompted(); liveSession.sendText(`[Phone] The connection dropped for a moment and is back. Just before it dropped the user said: "${words}". If that still needs an answer, answer it now in one go without mentioning the connection; otherwise just keep listening.`); }, 400); } }
   if (value === 'listening') { if (!liveUpSince) { liveUpSince = Date.now(); if (pendingOrderPrompt) { const order = pendingOrderPrompt; pendingOrderPrompt = ''; setTimeout(() => { orchestrator.phonePrompted(); liveSession?.sendText(order); }, 400); } else if (callStartedBy) setTimeout(sendGreeting, 400); } notice('Live voice connected. Speak naturally.'); }
   el('voice').setAttribute('aria-pressed', String(active));
   el('voice').querySelector('span')!.textContent = active ? 'Live' : 'AI';
@@ -353,6 +362,7 @@ function logCaption(role: 'user' | 'model', text: string) {
 function flushCallLog() { const log = callLog; callLog = []; if (log.filter(t => t.role === 'user' && t.text.trim()).length >= 2) bridge?.saveConversation?.(JSON.stringify(log)); }
 function liveTranscription(role: 'user' | 'model', text: string) {
   markActivity(); logCaption(role, text);
+  if (role === 'user') { unansweredWords = (unansweredWords + text).slice(-600); } else unansweredWords = '';
   if (role === 'user') { orchestrator.userSpoke(); userSpokeThisCall = true; spokeSinceCheckin = true; heardUserSinceReply = true; checkinPending = false; }
   // A finished user sentence (FRIDAY starts answering) sets the tone for the reply.
   if (role === 'model' && liveCaption?.role === 'user') { lastUserCaption = liveCaption.body.textContent || ''; emotions.fromUser(lastUserCaption, lastToneCue); lastToneCue = null; topics.heard(lastUserCaption); phoneYes(lastUserCaption); }
@@ -1338,7 +1348,7 @@ el('input').addEventListener('keydown', event => { if (event.key === 'Enter' && 
 el('stop').onclick = () => { cancelMobileActions(); stopVoice(); bridge?.cancel(); bridge?.stopSpeech(); busy = false; requestId = ''; notice('Stopped.'); system?.stopBehaviour(); system?.setFrameInput({ activity: 'idle', emotion: 'idle' }); };
 let liveFallbacks = 0, liveReconnects = 0, liveUpSince = 0, autoRetry = false;
 /** Starts the replacement call; if it could not start, the kept call service is released so nothing keeps running. */
-function retryCall() { setTimeout(() => { el('voice').click(); if (!liveSession && liveResume.handoff) { liveResume.handoff = false; backgroundLive = false; bridge?.endLive(); } }, 900); }
+function retryCall(delay = 900) { setTimeout(() => { el('voice').click(); if (!liveSession && liveResume.handoff) { liveResume.handoff = false; backgroundLive = false; bridge?.endLive(); } }, delay); }
 // ---- Agentic voice mode (Settings > Voice engine): Android hears, the chosen brain thinks and acts, the phone speaks.
 let agentSession: AgenticSession | null = null;
 /** Self-healing for agentic mode's voice listener: restart it when it stops, at most twice in 10 minutes, then report. */
@@ -1415,7 +1425,9 @@ function startAgentic(startedBy: string) {
 }
 el('voice').onclick = () => {
   // A call the user starts is fresh; an automatic retry keeps its counters and may resume the conversation.
-  if (!autoRetry) { liveFallbacks = 0; liveReconnects = 0; liveResume.handle = ''; liveResume.resuming = false; liveResume.handoff = false; liveMic.muted = false; liveMic.ended = false; updateMicButton(); }
+  if (!autoRetry) { const waiting = !!onlineWait; cancelOnlineWait(); carryOverWords = ''; unansweredWords = ''; liveFallbacks = 0; liveReconnects = 0; liveResume.handle = ''; liveResume.resuming = false; liveResume.handoff = false; liveMic.muted = false; liveMic.ended = false; updateMicButton();
+    // A dropped call was still waiting for the network: the phone's call service is running, so this call reuses it.
+    if (waiting) { liveHealing = ''; liveResume.handoff = !!bridge?.reconnectLive; } }
   // Who started this call decides the opening line; an automatic reconnect continues without one.
   const startedBy: 'wake' | 'mic' | 'checkin' | '' = autoRetry || noGreeting ? '' : wakeStarting ? 'wake' : checkinStarting ? 'checkin' : 'mic';
   wakeStarting = false; checkinStarting = false; noGreeting = false; autoRetry = false;
@@ -1448,7 +1460,9 @@ el('voice').onclick = () => {
       const inBackground = backgroundLive;
       const recovery = liveRecovery(message, { fallbacks: liveFallbacks, reconnects: liveReconnects, online: navigator.onLine !== false, visible: document.visibilityState === 'visible' || inBackground, resuming });
       // Recovering keeps the phone's call service (and the paused wake word) running, so it also works in the background.
-      const handoff = recovery !== 'none' && !!bridge?.reconnectLive && (recovery === 'reconnect' || !!bridge?.nextLiveModel);
+      const handoff = recovery !== 'none' && !!bridge?.reconnectLive && (recovery === 'reconnect' || recovery === 'wait_online' || !!bridge?.nextLiveModel);
+      // Words the user said that FRIDAY had not answered yet: handed to the next connection (not for a fresh call on another model).
+      carryOverWords = recovery === 'reconnect' || recovery === 'wait_online' ? unansweredWords.trim() : ''; unansweredWords = '';
       liveResume.handoff = handoff;
       stopVoice(handoff);
       if (handoff) backgroundLive = inBackground;
@@ -1459,9 +1473,20 @@ el('voice').onclick = () => {
         if (next) { metric('live_switch'); liveHealing = 'model_refused:switch_model'; liveFallbacks++; liveResume.resuming = false; liveResume.handle = ''; notice(`This Live model is unavailable right now. Trying ${next}…`); state.liveModel = next; autoRetry = true; retryCall(); return; }
       }
       // The call dropped or Google ended the session: connect again, resuming the conversation when Google gave a handle.
-      if (recovery === 'reconnect') {
-        metric('live_reconnect'); liveHealing = 'connection_dropped:reconnect'; liveReconnects++; liveResume.resuming = !(resuming && /while starting/i.test(message)) && !!liveResume.handle; if (!liveResume.resuming) liveResume.handle = '';
-        notice('Connection dropped. Reconnecting…'); bridge?.companion?.('connecting', '', 0); autoRetry = true; retryCall(); return;
+      const reconnect = () => {
+        metric('live_reconnect'); liveHealing = 'connection_dropped:reconnect'; const delay = reconnectDelay(liveReconnects); liveReconnects++; liveResume.resuming = !(resuming && /while starting/i.test(message)) && !!liveResume.handle; if (!liveResume.resuming) liveResume.handle = '';
+        notice('Connection dropped. Reconnecting…'); bridge?.companion?.('connecting', '', 0); autoRetry = true; retryCall(delay);
+      };
+      if (recovery === 'reconnect') { reconnect(); return; }
+      // The phone lost its network: keep the call service running and reconnect the moment the network is back.
+      if (recovery === 'wait_online') {
+        metric('live_wait_online'); cancelOnlineWait(); notice('Network lost. FRIDAY will reconnect as soon as it is back…'); bridge?.companion?.('connecting', '', 0);
+        const back = () => { cancelOnlineWait(); if (liveResume.handoff) reconnect(); };
+        const timer = setTimeout(() => { cancelOnlineWait(); liveHealing = ''; carryOverWords = ''; liveResume.handoff = false; backgroundLive = false; bridge?.endLive(); health('live', 'connection_dropped', 'wait_online', 'failed', 'network did not come back'); notice('The network did not come back, so the Live call ended. Tap Talk to start again.'); }, ONLINE_WAIT_MS);
+        window.addEventListener('online', back);
+        onlineWait = { cancel: () => { clearTimeout(timer); window.removeEventListener('online', back); } };
+        liveHealing = 'connection_dropped:wait_online';
+        return;
       }
       notice(message);
     },

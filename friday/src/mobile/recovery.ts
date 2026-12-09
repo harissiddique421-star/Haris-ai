@@ -5,10 +5,12 @@
  *  - reconnect: the call was running and the connection dropped or Google asked to end the
  *    session (goAway, time limit, server restart, brief network loss), so connect again with
  *    the same model and carry the conversation over when Google allows it.
- *  - none: show the message (wrong key, no internet, repeated failures).
+ *  - wait_online: the call dropped because the phone lost its network; keep the call service running
+ *    and reconnect (resuming the conversation) as soon as the network is back.
+ *  - none: show the message (wrong key, no internet when starting, repeated failures).
  * The limits stop a broken key or model from looping.
  */
-export type Recovery = 'switch_model' | 'reconnect' | 'none';
+export type Recovery = 'switch_model' | 'reconnect' | 'wait_online' | 'none';
 
 export interface RecoveryState {
   /** Model switches already tried for this call. */
@@ -23,7 +25,12 @@ export interface RecoveryState {
 }
 
 export const MAX_FALLBACKS = 2;
-export const MAX_RECONNECTS = 2;
+export const MAX_RECONNECTS = 4;
+/** Wait before each automatic reconnect in a row: quick first, then backing off so a struggling network can settle. */
+const RECONNECT_DELAYS = [900, 2000, 4000, 8000];
+export function reconnectDelay(reconnects: number): number { return RECONNECT_DELAYS[Math.max(0, Math.min(RECONNECT_DELAYS.length - 1, reconnects))]; }
+/** How long a dropped call waits for the network to come back before it ends. */
+export const ONLINE_WAIT_MS = 60_000;
 
 /** Message LiveTransport sends when Google announces the session is about to end. */
 export const SESSION_ENDING = 'This Live session is ending.';
@@ -46,10 +53,15 @@ export function liveRecovery(message: string, s: RecoveryState): Recovery {
   const during = !!close && /during the call/i.test(message);
   if (close && (QUOTA.test(close.reason) || (starting && (close.code === 1007 || close.code === 1008) && MODEL_REFUSED.test(close.reason))))
     return s.fallbacks < MAX_FALLBACKS ? 'switch_model' : 'none';
-  if (!s.online || !s.visible || s.reconnects >= MAX_RECONNECTS) return 'none';
-  if (ending) return 'reconnect';
+  // The socket failed, timed out or sent garbage after the call was running: the same as a dropped connection.
+  const brokenDuring = /^The Live audio connection (?:failed during the call|returned an unreadable message)/.test(message);
+  // A reconnect that could not get through in time (slow network after a drop).
+  const slowResume = s.resuming && /^(?:Live voice timed out while connecting|No internet connection)/.test(message);
+  const dropped = ending || brokenDuring || slowResume || (during && DROPPED.has(close!.code));
+  if (!s.visible || s.reconnects >= MAX_RECONNECTS) return 'none';
+  if (!s.online) return dropped ? 'wait_online' : 'none';
+  if (dropped) return 'reconnect';
   // A resume Google would not accept (old handle, or the setting refused): connect again as a fresh call.
   if (starting && (s.resuming || /resum|compress|sliding/i.test(close!.reason))) return 'reconnect';
-  if (during && DROPPED.has(close!.code)) return 'reconnect';
   return 'none';
 }
