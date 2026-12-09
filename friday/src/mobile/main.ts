@@ -23,7 +23,7 @@ import { parseCharacterCommand } from '../../shared/character/commands';
 import { ConfirmMemory } from './confirmYes';
 import { VISION_NAMES, visionMessage } from './vision';
 
-interface Bridge { consumeCheckin?(): boolean; setAssistant?(json: string): void; saveConversation?(json: string): void; requestPermission?(id: string): void; getState(): string; configure(json: string): void; checkConnection(json: string): void; chat(text: string, id: string): void; cancel(): void; startLive(id: string): void; endLive(): void; speak(text: string): void; stopSpeech(): void; clearHistory(): void; clearKey(): void; openSettings(): void; mobileAction(id: string, name: string, args: string): void; openFloatingSettings(): void; openAccessibilitySettings?(): void; openNotificationSettings?(): void; requestCamera?(): void; startScreenShare?(): void; stopScreenShare?(): void; cancelMobileAction(id: string): void; consumeWake?(): boolean; nextLiveModel?(failed: string): string; liveModel?(): string; reconnectLive?(id: string): void; lifecycleStatus?(): string; guardianRecord?(): void; guardianDelete?(): void; wakeOptions?(json: string): void; wakeTest?(): void; patternState?(): string; patternSave?(a: string, b: string): string; patternVerify?(p: string): string; patternOptions?(json: string): string; patternRemove?(): string; patternDevice?(purpose: string): void; haptic?(): void; exportBackup?(): void; importBackup?(): void; companion?(state: string, emotion: string, level: number): void; voiceIdRegister?(): void; voiceIdAddSamples?(): void; voiceIdPcm?(b64: string): void; voiceIdPcmFailed?(why: string): void; voiceIdTest?(who: string): void; voiceIdDelete?(): void; voiceNotesClear?(): string; providerOptions?(json: string): string; providerTest?(): void; autonomyOptions?(level: string): string; moduleOptions?(module: string, on: boolean): string; activityHistory?(): string; voiceIdOptions?(json: string): void; voiceGateStart?(): string; voiceGateFeed?(id: number, pcm: string, ai: number): string; voiceGateStop?(id: number): void; voiceGateStatus?(): string; selfDevState?(): string; selfDevAction?(json: string): string; selfDevMetric?(kind: string, value: number): void; selfDevIdeas?(): void; updateState?(): string; updateCheck?(): void; updateDownload?(): void; updateInstall?(): void; updateOptions?(json: string): string; agentStep?(id: string, json: string): void; agentCancel?(): void; agentEar?(command: string, lang: string): string; agentOptions?(json: string): string; agentInstruction?(): string; agentSpeak?(text: string): void; consumeOrder?(): string; ordersList?(): string; ordersDelete?(id: string): string; protectState?(): string; protectOptions?(json: string): string; }
+interface Bridge { consumeCheckin?(): boolean; setAssistant?(json: string): void; saveConversation?(json: string): void; requestPermission?(id: string): void; getState(): string; configure(json: string): void; checkConnection(json: string): void; chat(text: string, id: string): void; cancel(): void; startLive(id: string): void; endLive(): void; speak(text: string): void; stopSpeech(): void; clearHistory(): void; clearKey(): void; openSettings(): void; mobileAction(id: string, name: string, args: string): void; openFloatingSettings(): void; openAccessibilitySettings?(): void; openNotificationSettings?(): void; requestCamera?(): void; startScreenShare?(): void; startScreenShareByVoice?(): void; stopScreenShare?(): void; cancelMobileAction(id: string): void; consumeWake?(): boolean; nextLiveModel?(failed: string): string; liveModel?(): string; reconnectLive?(id: string): void; lifecycleStatus?(): string; guardianRecord?(): void; guardianDelete?(): void; wakeOptions?(json: string): void; wakeTest?(): void; patternState?(): string; patternSave?(a: string, b: string): string; patternVerify?(p: string): string; patternOptions?(json: string): string; patternRemove?(): string; patternDevice?(purpose: string): void; haptic?(): void; exportBackup?(): void; importBackup?(): void; companion?(state: string, emotion: string, level: number): void; voiceIdRegister?(): void; voiceIdAddSamples?(): void; voiceIdPcm?(b64: string): void; voiceIdPcmFailed?(why: string): void; voiceIdTest?(who: string): void; voiceIdDelete?(): void; voiceNotesClear?(): string; providerOptions?(json: string): string; providerTest?(): void; autonomyOptions?(level: string): string; moduleOptions?(module: string, on: boolean): string; activityHistory?(): string; voiceIdOptions?(json: string): void; voiceGateStart?(): string; voiceGateFeed?(id: number, pcm: string, ai: number): string; voiceGateStop?(id: number): void; voiceGateStatus?(): string; selfDevState?(): string; selfDevAction?(json: string): string; selfDevMetric?(kind: string, value: number): void; selfDevIdeas?(): void; updateState?(): string; updateCheck?(): void; updateDownload?(): void; updateInstall?(): void; updateOptions?(json: string): string; agentStep?(id: string, json: string): void; agentCancel?(): void; agentEar?(command: string, lang: string): string; agentOptions?(json: string): string; agentInstruction?(): string; agentSpeak?(text: string): void; consumeOrder?(): string; ordersList?(): string; ordersDelete?(id: string): string; protectState?(): string; protectOptions?(json: string): string; }
 declare global { interface Window { MyraaNative?: Bridge; MyraaEvents?: (event: any) => void; __mobileDiagnostics?: () => unknown; } }
 const bridge = window.MyraaNative;
 let state: any = bridge ? JSON.parse(bridge.getState()) : { history: [], model: 'gemini-3.5-flash', quality: 'low', language: 'hi-IN', keyConfigured: false };
@@ -48,12 +48,27 @@ function taskCall(args: any) {
 }
 function runMobileAction(name: string, args: unknown): Promise<any> {
   if ((args as any)?.action === 'task') return Promise.resolve(taskCall(args));
+  if ((args as any)?.action === 'screen_share') return Promise.resolve(screenShareAction((args as any)?.on !== false));
   if (!bridge?.mobileAction) return Promise.resolve({ status: 'unavailable', message: 'Mobile actions require the updated Android app.' });
   const id = crypto.randomUUID();
   return new Promise(resolve => {
     const timer = setTimeout(() => { actionRequests.delete(id); bridge.cancelMobileAction(id); resolve({ status: 'timeout', message: 'The Android action timed out and was cancelled. Try again when ready to choose a recipient or allow permission.' }); }, 60000);
     actionRequests.set(id, { resolve, timer }); bridge.mobileAction(id, name, JSON.stringify(args));
   });
+}
+/** Screen sharing asked for by voice: Gemini is told once the screen is really shared (or why it was not). */
+let shareByVoice = false;
+function screenShareAction(on: boolean): any {
+  if (!on) {
+    if (!screenSharing) return { status: 'done', message: 'Screen sharing is already off.' };
+    bridge?.stopScreenShare?.(); return { status: 'done', message: 'Screen sharing stopped.' };
+  }
+  if (!liveActive()) return { status: 'unavailable', message: 'Screen sharing works only during a Live call.' };
+  if (screenSharing) return { status: 'done', message: 'The screen is already shared with you.' };
+  if (!bridge?.startScreenShare) return { status: 'unsupported', message: 'This version of the app cannot share the screen.' };
+  shareByVoice = true;
+  if (bridge.startScreenShareByVoice) bridge.startScreenShareByVoice(); else bridge.startScreenShare();
+  return { status: 'started', message: 'Android\'s screen-share prompt is open. When phone control is on, FRIDAY presses Start herself; otherwise the user taps Start. You will be told when the screen is shared. Say one short line like "Screen share on kar rahi hoon" and do not call screen_share again.' };
 }
 /** HARIS Voice ID for a Live call: the phone checks who is speaking before any audio reaches Gemini (see VoiceGate.java). */
 function voiceGateLink() {
@@ -1233,7 +1248,9 @@ window.MyraaEvents = event => {
     notice(event.result?.message || 'Android action finished.'); return;
   }
   if (event.type === 'screen-frame') { if (screenSharing && liveActive() && typeof event.data === 'string') liveSession?.sendVideoFrame(event.data); return; }
-  if (event.type === 'screen-share') { screenSharing = !!event.active; if (event.message) notice(event.message); else notice(screenSharing ? 'Sharing your screen with FRIDAY.' : 'Screen sharing stopped.'); updateVisionButtons(); return; }
+  if (event.type === 'screen-share') { screenSharing = !!event.active;
+    // Asked for by voice: tell FRIDAY how it went, so she can carry on ("ab screen par kya hai?") without a tap.
+    if (shareByVoice && (screenSharing || event.message)) { shareByVoice = false; if (liveActive()) { orchestrator.phonePrompted(); liveSession!.sendText(screenSharing ? '[Phone] The screen is now shared with you, as the user asked. Say in one short line that you can see their screen now.' : `[Phone] Screen sharing did not start: ${String(event.message || '').slice(0, 200)} Tell the user in one short line; they can tap Share screen instead.`); } } if (event.message) notice(event.message); else notice(screenSharing ? 'Sharing your screen with FRIDAY.' : 'Screen sharing stopped.'); updateVisionButtons(); return; }
   if (event.type === 'camera-permission') { if (event.granted) void startCamera(); else notice('Camera permission was denied.'); return; }
   if (event.type === 'incoming-call') {
     const caller = String(event.caller || 'Unknown caller').slice(0, 80);

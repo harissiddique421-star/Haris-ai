@@ -93,6 +93,7 @@ public class PhoneController extends AccessibilityService {
   private static String squash(CharSequence s){return s==null?"":s.toString().replace(' ',' ').trim().replaceAll("\\s+"," ");}
 
   @Override public void onAccessibilityEvent(AccessibilityEvent event){
+    if(event!=null&&event.getPackageName()!=null&&ShareConsent.armed(SystemClock.elapsedRealtime())&&ShareConsent.PROMPT_PACKAGES.contains(event.getPackageName().toString()))pressShareStart();
     Job j=current();if(j==null||event==null||event.getPackageName()==null||!j.pkg.contentEquals(event.getPackageName()))return;
     AccessibilityNodeInfo root=getRootInActiveWindow();if(root==null||root.getPackageName()==null||!j.pkg.contentEquals(root.getPackageName()))return;
     if(j.text==null){pressFileSend(j,root);return;}
@@ -116,6 +117,22 @@ public class PhoneController extends AccessibilityService {
       ControlLog.i("whatsapp send: verify "+(cleared?"ok, message box cleared after "+waited+" ms":"failed, text still in the box after "+waited+" ms"));
       mine.done.done(cleared,cleared?"sent":"the message is still in WhatsApp's box after pressing Send");
     }},150);
+  }
+  /** The user asked by voice to share the screen: press Start on Android's prompt if it names FRIDAY. */
+  private void pressShareStart(){
+    AccessibilityNodeInfo root=getRootInActiveWindow();if(root==null||root.getPackageName()==null||!ShareConsent.PROMPT_PACKAGES.contains(root.getPackageName().toString()))return;
+    List<AccessibilityNodeInfo> all=new ArrayList<>();collect(root,all,0);
+    List<String> texts=new ArrayList<>();AccessibilityNodeInfo start=null;
+    for(AccessibilityNodeInfo n:all){
+      if(!n.isVisibleToUser())continue;
+      String l=label(n);if(!l.isEmpty())texts.add(l);
+      if(start==null&&ShareConsent.isStart(l)){AccessibilityNodeInfo c=clickableAncestor(n);if(c!=null)start=c;}
+    }
+    String app=String.valueOf(getApplicationInfo().loadLabel(getPackageManager()));
+    if(start==null||!ShareConsent.namesApp(texts,app))return;
+    if(!ShareConsent.take(SystemClock.elapsedRealtime()))return;
+    boolean ok=start.performAction(AccessibilityNodeInfo.ACTION_CLICK);
+    ControlLog.i("screen share: pressed Start on Android's prompt for the user's voice request: "+(ok?"done":"refused"));
   }
   /** The visible, enabled Send button on this WhatsApp screen, or null. */
   private static AccessibilityNodeInfo sendButton(String pkg,AccessibilityNodeInfo root){

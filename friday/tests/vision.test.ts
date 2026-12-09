@@ -128,3 +128,17 @@ test('gesture mode by typed command and its closing message', () => {
   assert.match(m.chat, /3 gestures/);
   assert.match(m.say, /front camera is off/);
 });
+
+test('screen sharing by voice is a vision action that only runs on the user\'s own words', async () => {
+  assert.equal(agentFor('screen_share'), 'document');
+  const names: string[] = (MOBILE_TOOL as any).parameters.properties.action.enum;
+  assert.ok(names.includes('screen_share'));
+  const { Orchestrator } = await import('../src/mobile/agents');
+  const calls: any[] = [];
+  const o = new Orchestrator(async (_n, a) => { calls.push(a); return { status: 'started' }; });
+  o.userSpoke(); await new Promise(r => setTimeout(r, 2)); o.phonePrompted();
+  assert.equal((await o.dispatch('mobile_action', { action: 'screen_share', on: true })).status, 'needs_user', 'a check-in cannot share the screen');
+  o.userSpoke();
+  assert.equal((await o.dispatch('mobile_action', { action: 'screen_share', on: true })).status, 'started');
+  assert.equal(calls.length, 1);
+});
