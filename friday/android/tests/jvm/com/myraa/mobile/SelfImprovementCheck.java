@@ -103,7 +103,20 @@ public final class SelfImprovementCheck {
     check(ideas == 1, "re-analysis refreshes ideas instead of duplicating them");
 
     // ---- self-healing decisions
-    check(SelfImprovement.heal("TIMEOUT", 1).equals("retry") && SelfImprovement.heal("TIMEOUT", 2).equals("stop"), "timeout: one retry");
+    check(SelfImprovement.heal("TIMEOUT", 1).equals("retry") && SelfImprovement.heal("TIMEOUT", 2).equals("switch"), "timeout: one retry, then a backup model");
+    check(SelfImprovement.heal("PROVIDER_UNAVAILABLE", 2).equals("switch"), "outage: then a backup model");
+    check(SelfImprovement.heal("NETWORK", 1).equals("retry") && SelfImprovement.heal("NETWORK", 2).equals("stop"), "network: one retry only");
+    {
+      long t = 1_000_000L;
+      JSONObject resting = new JSONObject();
+      check(SelfImprovement.startModel("gemini-3.5-flash", resting, t).equals("gemini-3.5-flash"), "nothing resting: saved model");
+      resting.put("gemini-3.5-flash", t + SelfImprovement.restMs("QUOTA_EXCEEDED"));
+      check(!SelfImprovement.startModel("gemini-3.5-flash", resting, t).equals("gemini-3.5-flash"), "quota: saved model rests");
+      check(SelfImprovement.startModel("gemini-3.5-flash", resting, t + 31 * 60_000L).equals("gemini-3.5-flash"), "quota rest ends after 30 minutes");
+      for (String tm : SelfImprovement.TEXT_MODELS) resting.put(tm, t + 60_000L);
+      check(SelfImprovement.startModel("gemini-3.5-flash", resting, t).equals("gemini-3.5-flash"), "all resting: saved model");
+      check(SelfImprovement.restMs("TIMEOUT") == 0 && SelfImprovement.restMs("API_KEY_INVALID") == 0, "only quota and unavailable models rest");
+    }
     check(SelfImprovement.heal("PROVIDER_UNAVAILABLE", 1).equals("retry"), "outage: retry");
     check(SelfImprovement.heal("QUOTA_EXCEEDED", 1).equals("switch") && SelfImprovement.heal("MODEL_UNAVAILABLE", 2).equals("switch"), "quota or missing model: switch");
     check(SelfImprovement.heal("QUOTA_EXCEEDED", SelfImprovement.MAX_CHAT_ATTEMPTS).equals("stop"), "attempts are limited");

@@ -277,10 +277,30 @@ final class SelfImprovement {
     if(attempt>=MAX_CHAT_ATTEMPTS)return "stop";
     if(code==null)return "stop";
     switch(code){
-      case "TIMEOUT": case "NETWORK": case "PROVIDER_UNAVAILABLE": return attempt==1?"retry":"stop";
+      // A weak connection: one retry; another model would not help.
+      case "NETWORK": return attempt==1?"retry":"stop";
+      // Google slow or overloaded: one retry, then a lighter backup model (it is usually still answering).
+      case "TIMEOUT": case "PROVIDER_UNAVAILABLE": return attempt==1?"retry":"switch";
       case "QUOTA_EXCEEDED": case "MODEL_UNAVAILABLE": case "MODEL_CHAT_UNSUPPORTED": return "switch";
       default: return "stop";
     }
+  }
+  /**
+   * How long a model that just failed is skipped for new messages, so every message does not first wait for the
+   * same failure: quota for 30 minutes (Google's per-minute and daily limits), a model this key cannot use for 6 hours.
+   * 0: not skipped.
+   */
+  static long restMs(String code){
+    if("QUOTA_EXCEEDED".equals(code))return 30*60_000L;
+    if("MODEL_UNAVAILABLE".equals(code)||"MODEL_CHAT_UNSUPPORTED".equals(code))return 6*3_600_000L;
+    return 0;
+  }
+  /** The model to ask first: the saved one, or while it is resting the first backup that is not resting. */
+  static String startModel(String saved,JSONObject resting,long now){
+    if(resting==null||resting.optLong(saved,0)<=now)return saved;
+    List<String> tried=new ArrayList<>();tried.add(saved);
+    for(String next=nextTextModel(saved,tried);!next.isEmpty();next=nextTextModel(saved,tried)){if(resting.optLong(next,0)<=now)return next;tried.add(next);}
+    return saved;
   }
   /** The next text model to try, or "" when every backup was tried. */
   static String nextTextModel(String saved,Collection<String> tried){
