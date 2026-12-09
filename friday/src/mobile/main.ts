@@ -463,6 +463,11 @@ app.innerHTML = `
         <small>Locked phone: FRIDAY turns the screen on, then you unlock with fingerprint, face or PIN before it does anything. Uses noticeably more battery.</small>
         <label class="check"><input id="voice-unlock" type="checkbox"> Unlock by voice: "FRIDAY, unlock my phone and open YouTube"</label>
         <small>FRIDAY only brings up your phone's own lock screen. You unlock with your fingerprint, face, PIN or pattern as usual, and FRIDAY never sees or saves them. Then it opens YouTube, WhatsApp, Chrome, Maps, Instagram, Gmail or Spotify. A request waits one minute and is dropped if you cancel.</small>
+        <label class="check"><input id="voice-pin" type="checkbox"> Unlock with my voice alone: FRIDAY enters my PIN or pattern</label>
+        <div id="voice-pin-row" hidden><label>My lock<select id="voice-pin-kind"><option value="pin">PIN</option><option value="pattern">Pattern</option></select></label>
+        <div class="row" id="voice-pin-pinrow"><input id="voice-pin-code" type="password" inputmode="numeric" autocomplete="off" maxlength="16" placeholder="Phone PIN (4-16 digits)"><button id="voice-pin-save" type="button">Save</button></div>
+        <button id="voice-pin-draw" type="button" hidden>Draw my phone's pattern</button></div>
+        <small>Your choice and your risk: when Voice Guardian hears "Wake up FRIDAY" in your voice on a locked phone, FRIDAY's phone-control switch types your PIN on Android's own PIN pad (or draws your pattern). A good recording of your voice could also open the phone. Needs Voice Guardian and "FRIDAY phone control" on, and a PIN or pattern lock (not a password). It stays encrypted on this phone and is never sent anywhere. After two unlocks that do not work, it turns itself off.</small>
         <label>Wake sensitivity<select id="wake-sensitivity"><option value="low">Low · fewer false wakes (TV, music)</option><option value="balanced">Balanced</option><option value="high">High · wakes more easily</option></select></label>
         <label class="check"><input id="wake-name-only" type="checkbox"> Also wake when I say just "FRIDAY" (needs a clear, confident match)</label>
         <p class="wake-status">Wake word: <b id="wake-status">Off</b></p>
@@ -727,6 +732,7 @@ function renderWake() {
   el<HTMLInputElement>('wake-word').checked = !!w.on;
   el<HTMLInputElement>('wake-locked').checked = !!w.locked;
   el<HTMLInputElement>('voice-unlock').checked = w.voiceUnlock !== false;
+  el<HTMLInputElement>('voice-pin').checked = !!w.voicePin; el('voice-pin-row').hidden = !!w.voicePin;
   el<HTMLInputElement>('guardian-on').checked = !!(w.guardian && w.enrolled);
   el<HTMLInputElement>('guardian-on').disabled = !w.enrolled;
   el<HTMLButtonElement>('guardian-record').disabled = !!w.recording;
@@ -1586,6 +1592,35 @@ el('routine-save').onclick = () => {
   bridge?.setAssistant?.(JSON.stringify({ saveRoutine: { name, steps } })); el<HTMLInputElement>('routine-name').value = ''; el<HTMLTextAreaElement>('routine-steps').value = '';
 };
 el('wake-locked').onchange = () => bridge?.setAssistant?.(JSON.stringify({ wakeLocked: el<HTMLInputElement>('wake-locked').checked }));
+el('voice-pin-kind').onchange = () => { const pattern = el<HTMLSelectElement>('voice-pin-kind').value === 'pattern'; el('voice-pin-pinrow').hidden = pattern; el('voice-pin-draw').hidden = !pattern; };
+// The phone's own lock pattern, drawn twice on FRIDAY's grid (same rules as Android's pad: passing over a middle dot connects it).
+el('voice-pin-draw').onclick = async () => {
+  let message = 'Draw the same pattern you use to unlock your phone.';
+  for (;;) {
+    const first = await drawPattern({ title: "Draw your phone's lock pattern", message, haptic });
+    if (first === null) return;
+    if (first.length < 4) { message = 'Too short. Android patterns use at least 4 dots.'; continue; }
+    const second = await drawPattern({ title: 'Draw it once more', message: 'Confirm the pattern.', haptic });
+    if (second === null) return;
+    if (second !== first) { message = "The two patterns didn't match. Try again."; continue; }
+    // Dots are 0-8 here; the phone keeps them as 1-9 (keypad numbering).
+    const pin = [...first].map(d => String(Number(d) + 1)).join('');
+    bridge?.setAssistant?.(JSON.stringify({ voicePin: { on: true, pin, pattern: true } }));
+    return;
+  }
+};
+el('voice-pin').onchange = () => {
+  const on = el<HTMLInputElement>('voice-pin').checked;
+  // Turning it on needs the PIN first; turning it off deletes the saved PIN at once.
+  if (on) { el('voice-pin-row').hidden = false; el<HTMLInputElement>('voice-pin').checked = false; el('voice-pin-code').focus(); }
+  else { el('voice-pin-row').hidden = true; bridge?.setAssistant?.(JSON.stringify({ voicePin: { on: false } })); }
+};
+el('voice-pin-save').onclick = () => {
+  const input = el<HTMLInputElement>('voice-pin-code'); const pin = input.value.trim(); input.value = '';
+  const pattern = el<HTMLSelectElement>('voice-pin-kind').value === 'pattern';
+  if (pattern ? !(/^[1-9]{4,9}$/.test(pin) && new Set(pin).size === pin.length) : !/^[0-9]{4,16}$/.test(pin)) { notice(pattern ? 'Write the pattern dots in order, 1 to 9, at least 4, each once (an L is 14789).' : 'Enter your phone PIN: 4 to 16 digits.'); return; }
+  bridge?.setAssistant?.(JSON.stringify({ voicePin: { on: true, pin, pattern } }));
+};
 el('voice-unlock').onchange = () => bridge?.setAssistant?.(JSON.stringify({ voiceUnlock: el<HTMLInputElement>('voice-unlock').checked }));
 el('guardian-on').onchange = () => bridge?.setAssistant?.(JSON.stringify({ guardian: el<HTMLInputElement>('guardian-on').checked }));
 el('guardian-record').onclick = () => { guardianBusy = true; el('guardian-note').textContent = 'Get ready…'; el<HTMLButtonElement>('guardian-record').disabled = true; bridge?.guardianRecord?.(); };

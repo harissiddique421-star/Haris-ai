@@ -60,6 +60,11 @@ jobs:
           mkdir -p "$RUNNER_TEMP/shareconsent"
           javac -d "$RUNNER_TEMP/shareconsent" android/app/src/main/java/com/myraa/mobile/ShareConsent.java android/tests/jvm/com/myraa/mobile/ShareConsentCheck.java
           java -cp "$RUNNER_TEMP/shareconsent" com.myraa.mobile.ShareConsentCheck
+      - name: Voice PIN unlock checks (PIN used once, for a few seconds, only on Android's PIN pad)
+        run: |
+          mkdir -p "$RUNNER_TEMP/pinunlock"
+          javac -d "$RUNNER_TEMP/pinunlock" android/app/src/main/java/com/myraa/mobile/PinUnlock.java android/tests/jvm/com/myraa/mobile/PinUnlockCheck.java
+          java -cp "$RUNNER_TEMP/pinunlock" com.myraa.mobile.PinUnlockCheck
       - name: Voice model checks (Silero VAD, speaker encoder, speech segmentation)
         run: ./scripts/test-voice-models.sh
       - name: Voice engine checks (sherpa-onnx TitaNet and wake phrase spotting)

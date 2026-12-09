@@ -92,6 +92,11 @@ public final class WakeWordService extends Service {
       .setStyle(new Notification.BigTextStyle().bigText(text)).setContentIntent(open).setAutoCancel(true).build());}catch(SecurityException ignored){}
   }
   /** "FRIDAY, unlock my phone and open …" (on by default; the phone's own unlock is always required). */
+  /** When Voice Guardian last matched the wake phrase in the owner's voice (elapsed realtime), for the voice PIN unlock. */
+  static volatile long guardianWokeAt=0;
+  /** Voice-only unlock with the saved PIN (off by default; the owner turns it on in Settings). */
+  static boolean voicePin(Context c){return c.getSharedPreferences(Announcer.PREFS,MODE_PRIVATE).getBoolean("voicePin",false);}
+  static void setVoicePin(Context c,boolean on){c.getSharedPreferences(Announcer.PREFS,MODE_PRIVATE).edit().putBoolean("voicePin",on).putInt("voicePinFails",0).apply();if(!on)PinUnlock.clear();}
   static boolean voiceUnlock(Context c){return c.getSharedPreferences(Announcer.PREFS,MODE_PRIVATE).getBoolean("voiceUnlock",true);}
   static void setVoiceUnlock(Context c,boolean on){c.getSharedPreferences(Announcer.PREFS,MODE_PRIVATE).edit().putBoolean("voiceUnlock",on).apply();if(!on)UnlockTask.cancel("turned off");}
   static boolean whenLocked(Context c){return c.getSharedPreferences(Announcer.PREFS,MODE_PRIVATE).getBoolean("wakeLocked",false);}
@@ -227,7 +232,7 @@ public final class WakeWordService extends Service {
           // FRIDAY's own voice (a reply, a caller name) is never a wake: skip bursts that overlap it.
           long began=android.os.SystemClock.elapsedRealtime()-burst.length*1000L/MicInput.RATE-VoiceGuardian.silenceMs(this);
           if(SelfSpeech.overlaps(began)){ControlLog.i("wake: ignored speech while FRIDAY was talking");continue;}
-          if(VoiceGuardian.matches(this,burst,seg.noise)){heard=true;break;}
+          if(VoiceGuardian.matches(this,burst,seg.noise)){heard=true;guardianWokeAt=android.os.SystemClock.elapsedRealtime();break;}
         }
         if(seg.droppedLong>0)ControlLog.i("wake: ignored "+seg.droppedLong+" long stretch(es) of background talk or TV");
       }catch(RuntimeException e){failed=true;ControlLog.i("wake: guardian microphone unavailable");}

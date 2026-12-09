@@ -93,6 +93,7 @@ public class PhoneController extends AccessibilityService {
   private static String squash(CharSequence s){return s==null?"":s.toString().replace(' ',' ').trim().replaceAll("\\s+"," ");}
 
   @Override public void onAccessibilityEvent(AccessibilityEvent event){
+    if(event!=null&&event.getPackageName()!=null&&PinUnlock.PAD_PACKAGES.contains(event.getPackageName().toString())&&PinUnlock.armed(SystemClock.elapsedRealtime()))typePin();
     if(event!=null&&event.getPackageName()!=null&&ShareConsent.armed(SystemClock.elapsedRealtime())&&ShareConsent.PROMPT_PACKAGES.contains(event.getPackageName().toString()))pressShareStart();
     Job j=current();if(j==null||event==null||event.getPackageName()==null||!j.pkg.contentEquals(event.getPackageName()))return;
     AccessibilityNodeInfo root=getRootInActiveWindow();if(root==null||root.getPackageName()==null||!j.pkg.contentEquals(root.getPackageName()))return;
@@ -117,6 +118,50 @@ public class PhoneController extends AccessibilityService {
       ControlLog.i("whatsapp send: verify "+(cleared?"ok, message box cleared after "+waited+" ms":"failed, text still in the box after "+waited+" ms"));
       mine.done.done(cleared,cleared?"sent":"the message is still in WhatsApp's box after pressing Send");
     }},150);
+  }
+  /** Voice PIN unlock: press the owner's PIN on Android's own PIN pad, once (see PinUnlock). Never logs the PIN. */
+  private void typePin(){
+    AccessibilityNodeInfo root=getRootInActiveWindow();if(root==null||root.getPackageName()==null||!PinUnlock.PAD_PACKAGES.contains(root.getPackageName().toString()))return;
+    List<AccessibilityNodeInfo> all=new ArrayList<>();collect(root,all,0);
+    if(PinUnlock.pattern()){drawPattern(all);return;}
+    final Map<Integer,AccessibilityNodeInfo> keys=new HashMap<>();AccessibilityNodeInfo enter=null;
+    for(AccessibilityNodeInfo n:all){
+      if(!n.isVisibleToUser())continue;
+      String id=n.getViewIdResourceName(),l=label(n);
+      int d=PinUnlock.digitOf(id,l);
+      if(d>=0&&!keys.containsKey(d)){AccessibilityNodeInfo c=n.isClickable()?n:clickableAncestor(n);if(c!=null)keys.put(d,c);}
+      else if(enter==null&&PinUnlock.isEnter(id,l)){AccessibilityNodeInfo c=n.isClickable()?n:clickableAncestor(n);if(c!=null)enter=c;}
+    }
+    if(keys.size()<10)return; // not the PIN pad (yet)
+    final char[] pin=PinUnlock.take(SystemClock.elapsedRealtime());if(pin==null)return;
+    if(!PinUnlock.padHas(keys.keySet(),pin)){java.util.Arrays.fill(pin,'\0');return;}
+    ControlLog.i("voice unlock: entering the saved PIN on Android's PIN pad");
+    final AccessibilityNodeInfo ok=enter;
+    // One key every 90 ms, like a quick finger, then Enter if the pad has one (many unlock on the last digit).
+    for(int i=0;i<=pin.length;i++){
+      final int at=i;
+      main.postDelayed(()->{
+        if(at<pin.length){AccessibilityNodeInfo k=keys.get(pin[at]-'0');if(k!=null)k.performAction(AccessibilityNodeInfo.ACTION_CLICK);}
+        else{if(ok!=null)ok.performAction(AccessibilityNodeInfo.ACTION_CLICK);java.util.Arrays.fill(pin,'\0');}
+      },90L*i);
+    }
+  }
+  /** Pattern lock: draw the saved pattern on Android's pattern grid in one stroke (see PinUnlock). */
+  private void drawPattern(List<AccessibilityNodeInfo> all){
+    AccessibilityNodeInfo grid=null;
+    for(AccessibilityNodeInfo n:all){
+      if(!n.isVisibleToUser())continue;
+      String id=n.getViewIdResourceName();CharSequence cls=n.getClassName();
+      if((id!=null&&id.endsWith(":id/lockPatternView"))||(cls!=null&&cls.toString().endsWith("LockPatternView"))){grid=n;break;}
+    }
+    if(grid==null)return; // not the pattern screen (yet)
+    Rect r=new Rect();grid.getBoundsInScreen(r);if(r.width()<100||r.height()<100)return;
+    char[] code=PinUnlock.take(SystemClock.elapsedRealtime());if(code==null)return;
+    float[][] pts=PinUnlock.patternPoints(code,r.left,r.top,r.right,r.bottom);java.util.Arrays.fill(code,'\0');
+    Path p=new Path();p.moveTo(pts[0][0],pts[0][1]);for(int i=1;i<pts.length;i++)p.lineTo(pts[i][0],pts[i][1]);
+    ControlLog.i("voice unlock: drawing the saved pattern on Android's pattern grid");
+    try{dispatchGesture(new GestureDescription.Builder().addStroke(new GestureDescription.StrokeDescription(p,0,Math.max(300,140L*pts.length))).build(),null,null);}
+    catch(RuntimeException e){ControlLog.i("voice unlock: Android refused the pattern gesture");}
   }
   /** The user asked by voice to share the screen: press Start on Android's prompt if it names FRIDAY. */
   private void pressShareStart(){

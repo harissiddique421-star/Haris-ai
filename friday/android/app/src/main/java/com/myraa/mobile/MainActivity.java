@@ -260,17 +260,38 @@ public class MainActivity extends Activity {
       emit(json("type","wake"));return;
     }
     if(unlocking)return;unlocking=true;
-    ControlLog.i("unlock: asking Android for the phone's own unlock");
+    // Voice-only unlock (the owner's own choice in Settings): Voice Guardian just matched the wake phrase in their
+    // voice, so FRIDAY's phone-control switch enters the saved PIN on Android's PIN pad.
+    final boolean byVoice=voicePinReady();
+    ControlLog.i("unlock: asking Android for the phone's own unlock"+(byVoice?" (voice PIN unlock)":""));
     getSystemService(KeyguardManager.class).requestDismissKeyguard(this,new KeyguardManager.KeyguardDismissCallback(){
       @Override public void onDismissSucceeded(){
         unlocking=false;
         // Continue only when Android really unlocked the phone.
-        if(keyguardLocked()){ControlLog.i("unlock: Android reported success but the phone is still locked");unlockFailed("still locked");return;}
+        if(keyguardLocked()){ControlLog.i("unlock: Android reported success but the phone is still locked");if(byVoice)voicePinFailed();unlockFailed("still locked");return;}
+        if(byVoice)prefs(Announcer.PREFS).edit().putInt("voicePinFails",0).apply();
         normalWindow();if(pendingWake)deliverWake();
       }
-      @Override public void onDismissCancelled(){unlocking=false;unlockFailed("cancelled");moveTaskToBack(true);}
-      @Override public void onDismissError(){unlocking=false;unlockFailed("not available");}
+      @Override public void onDismissCancelled(){unlocking=false;if(byVoice)voicePinFailed();unlockFailed("cancelled");moveTaskToBack(true);}
+      @Override public void onDismissError(){unlocking=false;if(byVoice)voicePinFailed();unlockFailed("not available");}
     });
+  }
+  private SharedPreferences prefs(String name){return getSharedPreferences(name,MODE_PRIVATE);}
+  /** Arms the voice PIN unlock when it is on, the owner's voice matched just now and phone control is connected. */
+  private boolean voicePinReady(){
+    if(!WakeWordService.voicePin(this)||!VoiceGuardian.active(this)||PhoneController.get()==null)return false;
+    long now=android.os.SystemClock.elapsedRealtime();
+    if(now-WakeWordService.guardianWokeAt>15_000)return false;
+    WakeWordService.guardianWokeAt=0;
+    boolean pattern=prefs(Announcer.PREFS).getBoolean("voicePinPattern",false);
+    try{String pin=readSecret("unlockPin");if(!PinUnlock.valid(pin,pattern))return false;PinUnlock.arm(pin,pattern,now);return true;}
+    catch(Exception e){return false;}
+  }
+  /** A voice unlock that did not open the phone: after two in a row the feature turns itself off. */
+  private void voicePinFailed(){
+    PinUnlock.clear();
+    SharedPreferences p=prefs(Announcer.PREFS);int fails=p.getInt("voicePinFails",0)+1;p.edit().putInt("voicePinFails",fails).apply();
+    if(fails>=PinUnlock.MAX_FAILURES){WakeWordService.setVoicePin(this,false);prefs.edit().remove("unlockPinCipher").remove("unlockPinIv").apply();ControlLog.i("voice unlock: turned off after "+fails+" unlocks that did not work");}
   }
   /** The unlock did not happen: drop the waiting task and the wake, and go back to listening. */
   private void unlockFailed(String why){
@@ -279,7 +300,7 @@ public class MainActivity extends Activity {
   private void backupResult(String status,String message){emit(json("type","backup","status",status,"message",message,"assistant",memory.state(),"announce",Announcer.state(this),"wake",wakeState()));}
   private JSONObject wakeState(){
     boolean fullScreen=Build.VERSION.SDK_INT<34||getSystemService(NotificationManager.class).canUseFullScreenIntent();
-    return json("on",WakeWordService.wanted(this),"running",WakeWordService.running,"available",android.speech.SpeechRecognizer.isRecognitionAvailable(this)||VoiceGuardian.active(this),
+    return json("voicePin",WakeWordService.voicePin(this),"on",WakeWordService.wanted(this),"running",WakeWordService.running,"available",android.speech.SpeechRecognizer.isRecognitionAvailable(this)||VoiceGuardian.active(this),
       "locked",WakeWordService.whenLocked(this),"voiceUnlock",WakeWordService.voiceUnlock(this),"guardian",VoiceGuardian.wanted(this),"enrolled",VoiceGuardian.enrolled(this),"recording",VoiceGuardian.recording,"fullScreen",fullScreen||Settings.canDrawOverlays(this),
       "status",WakeWordService.status(this),"sensitivity",WakeWordService.sensitivity(this),"nameOnly",WakeWordService.nameOnly(this),"openFromBackground",Settings.canDrawOverlays(this),
       "voiceprint",VoiceGuardian.hasVoiceprint(this),"betterEngine",VoiceGuardian.enrolled(this)&&!VoiceGuardian.hasTitaNet(this)&&SherpaVoice.present(this),"silenceMs",VoiceGuardian.silenceMs(this));
@@ -738,6 +759,17 @@ public class MainActivity extends Activity {
           }
           if (input.has("silenceMs")) { VoiceGuardian.setSilenceMs(MainActivity.this, input.optInt("silenceMs", 800)); WakeWordService.refresh(MainActivity.this); }
           if (input.has("voiceUnlock")) WakeWordService.setVoiceUnlock(MainActivity.this, input.optBoolean("voiceUnlock"));
+          if (input.has("voicePin")) {
+            JSONObject v = input.optJSONObject("voicePin"); boolean on = v != null && v.optBoolean("on");
+            if (on) {
+              String pin = v.optString("pin", "").trim(); boolean pattern = v.optBoolean("pattern");
+              if (!VoiceGuardian.enrolled(MainActivity.this) || !VoiceGuardian.wanted(MainActivity.this)) throw new IllegalArgumentException("Turn on Voice Guardian (FRIDAY wakes only for your voice) first.");
+              if (!PhoneController.enabled(MainActivity.this)) throw new IllegalArgumentException("Turn on \"FRIDAY phone control\" in Accessibility settings first.");
+              if (!PinUnlock.valid(pin, pattern)) throw new IllegalArgumentException(pattern ? "Write your pattern as its dots in order, numbered like a keypad (1 2 3 / 4 5 6 / 7 8 9), for example 14789. At least 4 dots, each once." : "Enter your phone's PIN: 4 to 16 digits. A password lock cannot be unlocked by voice.");
+              SharedPreferences.Editor e = prefs.edit(); writeSecret(e, "unlockPin", pin); if (!e.commit()) throw new IllegalArgumentException("The PIN could not be saved on this device.");
+              WakeWordService.setVoicePin(MainActivity.this, true); getSharedPreferences(Announcer.PREFS, MODE_PRIVATE).edit().putBoolean("voicePinPattern", pattern).apply(); ControlLog.i("voice unlock: turned on by the owner (" + (pattern ? "pattern" : "PIN") + ")");
+            } else { WakeWordService.setVoicePin(MainActivity.this, false); prefs.edit().remove("unlockPinCipher").remove("unlockPinIv").apply(); ControlLog.i("voice unlock: turned off"); }
+          }
           if (input.has("wakeLocked")) { WakeWordService.setWhenLocked(MainActivity.this, input.optBoolean("wakeLocked")); WakeWordService.refresh(MainActivity.this); }
           if (input.has("guardian")) {
             boolean on = input.optBoolean("guardian");
