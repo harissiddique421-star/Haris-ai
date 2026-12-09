@@ -663,6 +663,8 @@ public class MainActivity extends Activity {
       if(checkSelfPermission(Manifest.permission.CAMERA)==PackageManager.PERMISSION_GRANTED)emit(json("type","camera-permission","granted",true));
       else requestPermissions(new String[]{Manifest.permission.CAMERA},CAMERA_REQUEST);
     });}
+    /** The user asked by voice: FRIDAY's phone-control switch presses Start on Android's prompt (see ShareConsent). */
+    @JavascriptInterface public void startScreenShareByVoice(){if(LiveVoiceService.running&&PhoneController.get()!=null)ShareConsent.arm(android.os.SystemClock.elapsedRealtime());startScreenShare();}
     @JavascriptInterface public void startScreenShare(){runOnUiThread(()->{
       if(!LiveVoiceService.running){emit(json("type","screen-share","active",false,"message","Start a Live call first, then share your screen."));return;}
       android.media.projection.MediaProjectionManager manager=getSystemService(android.media.projection.MediaProjectionManager.class);
@@ -1522,6 +1524,7 @@ public class MainActivity extends Activity {
       return;
     }
     if(request!=SCREEN_REQUEST)return;
+    ShareConsent.disarm();
     if(result!=RESULT_OK||data==null||!LiveVoiceService.running){emit(json("type","screen-share","active",false,"message","Screen sharing was not started."));return;}
     // "active" is reported by ScreenCapture once the projection really runs, never before.
     try{startForegroundService(new Intent(this,LiveVoiceService.class).setAction(LiveVoiceService.SHARE_SCREEN).putExtra("resultCode",result).putExtra("data",data));}
