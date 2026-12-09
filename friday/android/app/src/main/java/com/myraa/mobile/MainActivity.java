@@ -929,8 +929,11 @@ public class MainActivity extends Activity {
         // Self-healing: a timeout or Google outage is retried once; quota or "model unavailable" moves to a backup
         // text model. Key and account problems stop at once. Every step is measured, and the user is told when a
         // backup model answered, so nothing is hidden.
-        String model = saved; List<String> tried = new ArrayList<>(); tried.add(saved);
-        long started = System.currentTimeMillis(); JSONObject result = null; String healNote = ""; Exception lastFailure = null; String altText = null;
+        String healNote = "";
+        // A model that ran out of quota (or is not available to this key) a moment ago is skipped for a while.
+        JSONObject resting; try { resting = new JSONObject(prefs.getString("modelResting", "{}")); } catch (JSONException e) { resting = new JSONObject(); }
+        String model = SelfImprovement.startModel(saved, resting, System.currentTimeMillis()); List<String> tried = new ArrayList<>(); tried.add(saved); if (!model.equals(saved)) { tried.add(model); healNote = saved + " failed a moment ago (quota or availability), so " + model + " answered."; }
+        long started = System.currentTimeMillis(); JSONObject result = null; Exception lastFailure = null; String altText = null;
         if (altFirst) {
           // The user chose the second provider for text chat: Gemini is not asked at all.
           altText = altReply(request, token);
@@ -949,6 +952,8 @@ public class MainActivity extends Activity {
             String code = failure instanceof GeminiAccess.Failure ? ((GeminiAccess.Failure) failure).code : failure instanceof java.net.SocketTimeoutException ? "TIMEOUT" : failure instanceof IOException ? "NETWORK" : "OTHER";
             SelfDevelopment.record(MainActivity.this, "chat_attempt_fail:" + code, 1);
             String step = SelfImprovement.heal(code, attempt);
+            long rest = SelfImprovement.restMs(code);
+            if (rest > 0) { try { resting.put(model, System.currentTimeMillis() + rest); prefs.edit().putString("modelResting", resting.toString()).apply(); } catch (JSONException ignored) { } }
             if ("retry".equals(step)) { SelfDevelopment.record(MainActivity.this, "heal_retry", 1); ControlLog.i("chat: " + code + ", retrying " + model); Thread.sleep(1500); continue; }
             if ("switch".equals(step)) {
               String next = SelfImprovement.nextTextModel(saved, tried);

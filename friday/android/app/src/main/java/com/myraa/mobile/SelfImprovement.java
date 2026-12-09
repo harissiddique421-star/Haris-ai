@@ -112,7 +112,7 @@ final class SelfImprovement {
     if(lr>=5&&lrMs/lr>2500){
       double avg=lrMs/1000.0/lr,pAvg=plr==0?0:plrMs/1000.0/plr;
       out.add(new Finding("voice_slow","Voice response speed","medium",30+Math.min(30,avg*5),2,
-        "Live voice replies started "+String.format(Locale.ROOT,"%.1f",avg)+" s after you stopped speaking, on average"+trend(avg,pAvg,plr>0)+".",
+        "Live voice replies started "+String.format(Locale.ROOT,"%.1f",avg)+" s after you stopped speaking, on average (replies after a phone action not counted)"+trend(avg,pAvg,plr>0)+".",
         "Check the end-of-turn timing and Voice ID pause in the timing log; a developer can tune them on a test build."));
     }
     long le=n(w,"live_error"),lrc=n(w,"live_reconnect"),ls=n(w,"live_switch");
@@ -142,9 +142,15 @@ final class SelfImprovement {
     for(Map.Entry<String,Long> e:w.entrySet()){
       if(!e.getKey().startsWith("agent_run:"))continue;
       String agent=e.getKey().substring(10);long runs=e.getValue(),failed=n(w,"agent_fail:"+agent);
-      if(runs>=3&&failed*100>=runs*30)out.add(new Finding("agent_"+agent,"Phone actions ("+agent+")","medium",30+failed*100.0/runs/3,2,
-        failed+" of "+runs+" "+agent+" actions failed ("+pct(failed,runs)+").",
-        "Check the permissions this agent needs in Settings > Permissions; if they are all allowed, a developer should look at the action history for the failing steps."));
+      if(runs<3||failed*100<runs*30)continue;
+      // The most common reason, counted by status since this version.
+      String why="";long whyN=0;String prefix="agent_why:"+agent+":";
+      for(Map.Entry<String,Long> r:w.entrySet())if(r.getKey().startsWith(prefix)&&r.getValue()>whyN){whyN=r.getValue();why=r.getKey().substring(prefix.length());}
+      String advice="unavailable".equals(why)&&"accessibility".equals(agent)
+        ?"Most failures were Android not connecting FRIDAY's phone-control switch in time. Turn \"FRIDAY phone control\" off and on once in Accessibility settings, and set FRIDAY's battery use to Unrestricted so Android does not stop it."
+        :"Check the permissions this agent needs in Settings > Permissions; if they are all allowed, a developer should look at the action history for the failing steps.";
+      out.add(new Finding("agent_"+agent,"Phone actions ("+agent+")","medium",30+failed*100.0/runs/3,2,
+        failed+" of "+runs+" "+agent+" actions failed ("+pct(failed,runs)+")"+(why.isEmpty()?"":", most often \""+why+"\" ("+whyN+")")+".",advice));
     }
     long hp=n(w,"health_problem"),hc=n(w,"health_check");
     if(hc>0&&hp>0)out.add(new Finding("health_problems","Setup","low",15+Math.min(20,hp),3,
@@ -164,9 +170,10 @@ final class SelfImprovement {
     return o;
   }
   private static JSONObject metricRow(Map<String,Long> m) throws JSONException{
-    long ok=n(m,"chat_ok"),fail=n(m,"chat_fail"),lr=n(m,"live_reply");
+    long ok=n(m,"chat_ok"),fail=n(m,"chat_fail"),lr=n(m,"live_reply"),la=n(m,"live_action_reply");
     return new JSONObject().put("text_replies",ok).put("text_failures",fail)
       .put("text_avg_ms",ok==0?0:n(m,"chat_ms")/ok).put("voice_avg_ms",lr==0?0:n(m,"live_reply_ms")/lr)
+      .put("voice_after_action_avg_ms",la==0?0:n(m,"live_action_reply_ms")/la)
       .put("live_errors",n(m,"live_error")).put("reconnects",n(m,"live_reconnect")).put("backup_model_used",n(m,"heal_fallback"))
       .put("retries_fixed",n(m,"heal_recovered")).put("crashes",n(m,"crash")).put("voice_unclear",n(m,"voice_unclear"));
   }
@@ -276,10 +283,30 @@ final class SelfImprovement {
     if(attempt>=MAX_CHAT_ATTEMPTS)return "stop";
     if(code==null)return "stop";
     switch(code){
-      case "TIMEOUT": case "NETWORK": case "PROVIDER_UNAVAILABLE": return attempt==1?"retry":"stop";
+      // A weak connection: one retry; another model would not help.
+      case "NETWORK": return attempt==1?"retry":"stop";
+      // Google slow or overloaded: one retry, then a lighter backup model (it is usually still answering).
+      case "TIMEOUT": case "PROVIDER_UNAVAILABLE": return attempt==1?"retry":"switch";
       case "QUOTA_EXCEEDED": case "MODEL_UNAVAILABLE": case "MODEL_CHAT_UNSUPPORTED": return "switch";
       default: return "stop";
     }
+  }
+  /**
+   * How long a model that just failed is skipped for new messages, so every message does not first wait for the
+   * same failure: quota for 30 minutes (Google's per-minute and daily limits), a model this key cannot use for 6 hours.
+   * 0: not skipped.
+   */
+  static long restMs(String code){
+    if("QUOTA_EXCEEDED".equals(code))return 30*60_000L;
+    if("MODEL_UNAVAILABLE".equals(code)||"MODEL_CHAT_UNSUPPORTED".equals(code))return 6*3_600_000L;
+    return 0;
+  }
+  /** The model to ask first: the saved one, or while it is resting the first backup that is not resting. */
+  static String startModel(String saved,JSONObject resting,long now){
+    if(resting==null||resting.optLong(saved,0)<=now)return saved;
+    List<String> tried=new ArrayList<>();tried.add(saved);
+    for(String next=nextTextModel(saved,tried);!next.isEmpty();next=nextTextModel(saved,tried)){if(resting.optLong(next,0)<=now)return next;tried.add(next);}
+    return saved;
   }
   /** The next text model to try, or "" when every backup was tried. */
   static String nextTextModel(String saved,Collection<String> tried){

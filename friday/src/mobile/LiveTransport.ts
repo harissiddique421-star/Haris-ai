@@ -103,7 +103,7 @@ export class MobileLiveTransport implements AudioSocket {
         if (data.goAway) this.fail('This Live session is ending. Tap Talk to start a fresh call.');
       }).catch(() => this.fail('The Live audio connection returned an unreadable message. Reconnect to continue.'));
     };
-    socket.onerror = () => this.fail('The Live audio connection failed. Check your network and Gemini Live access.');
+    socket.onerror = () => this.fail(`The Live audio connection failed ${this.ready ? 'during the call' : 'while starting'}. Check your network and Gemini Live access.`);
     socket.onclose = event => {
       if (this.readyState === 3) return;
       if (event.code !== 1000) {

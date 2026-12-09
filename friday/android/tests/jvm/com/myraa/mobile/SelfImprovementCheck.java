@@ -54,8 +54,12 @@ public final class SelfImprovementCheck {
     s = add(s, today, "live_reply", 1, 6); s = add(s, today, "live_reply_ms", 3200, 6);
     s = add(s, today, "crash", 1, 2);
     s = add(s, today, "agent_run:media", 1, 4); s = add(s, today, "agent_fail:media", 1, 2);
+    s = add(s, today, "agent_run:accessibility", 1, 10); s = add(s, today, "agent_fail:accessibility", 1, 6);
+    s = add(s, today, "agent_why:accessibility:unavailable", 1, 4); s = add(s, today, "agent_why:accessibility:failed", 1, 2);
     s = add(s, today, "live_error", 1, 3);
     fs = SelfImprovement.analyze(s, today);
+    SelfImprovement.Finding acc = finding(fs, "agent_accessibility");
+    check(acc != null && acc.evidence.contains("most often \"unavailable\" (4)") && acc.suggestion.contains("Unrestricted"), "failing agent names its most common reason");
     check(finding(fs, "chat_slow") != null, "slow text replies found");
     check(finding(fs, "voice_slow") != null && finding(fs, "voice_slow").evidence.contains("3.2 s"), "slow voice replies found with average");
     check(finding(fs, "crashes") != null, "crashes found");
@@ -103,7 +107,20 @@ public final class SelfImprovementCheck {
     check(ideas == 1, "re-analysis refreshes ideas instead of duplicating them");
 
     // ---- self-healing decisions
-    check(SelfImprovement.heal("TIMEOUT", 1).equals("retry") && SelfImprovement.heal("TIMEOUT", 2).equals("stop"), "timeout: one retry");
+    check(SelfImprovement.heal("TIMEOUT", 1).equals("retry") && SelfImprovement.heal("TIMEOUT", 2).equals("switch"), "timeout: one retry, then a backup model");
+    check(SelfImprovement.heal("PROVIDER_UNAVAILABLE", 2).equals("switch"), "outage: then a backup model");
+    check(SelfImprovement.heal("NETWORK", 1).equals("retry") && SelfImprovement.heal("NETWORK", 2).equals("stop"), "network: one retry only");
+    {
+      long t = 1_000_000L;
+      JSONObject resting = new JSONObject();
+      check(SelfImprovement.startModel("gemini-3.5-flash", resting, t).equals("gemini-3.5-flash"), "nothing resting: saved model");
+      resting.put("gemini-3.5-flash", t + SelfImprovement.restMs("QUOTA_EXCEEDED"));
+      check(!SelfImprovement.startModel("gemini-3.5-flash", resting, t).equals("gemini-3.5-flash"), "quota: saved model rests");
+      check(SelfImprovement.startModel("gemini-3.5-flash", resting, t + 31 * 60_000L).equals("gemini-3.5-flash"), "quota rest ends after 30 minutes");
+      for (String tm : SelfImprovement.TEXT_MODELS) resting.put(tm, t + 60_000L);
+      check(SelfImprovement.startModel("gemini-3.5-flash", resting, t).equals("gemini-3.5-flash"), "all resting: saved model");
+      check(SelfImprovement.restMs("TIMEOUT") == 0 && SelfImprovement.restMs("API_KEY_INVALID") == 0, "only quota and unavailable models rest");
+    }
     check(SelfImprovement.heal("PROVIDER_UNAVAILABLE", 1).equals("retry"), "outage: retry");
     check(SelfImprovement.heal("QUOTA_EXCEEDED", 1).equals("switch") && SelfImprovement.heal("MODEL_UNAVAILABLE", 2).equals("switch"), "quota or missing model: switch");
     check(SelfImprovement.heal("QUOTA_EXCEEDED", SelfImprovement.MAX_CHAT_ATTEMPTS).equals("stop"), "attempts are limited");

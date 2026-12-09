@@ -62,7 +62,8 @@ export class Orchestrator {
   private approvals = new Map<string, { request: string; at: number }>();
 
   /** Called after every agent run (self-development measurements: counts and failures only). */
-  onRecord?: (agent: AgentName, ms: number, failed: boolean) => void;
+  /** Every action that ran, with its status; refused before running (paused, module off, waiting for a yes) is not counted. */
+  onRecord?: (agent: AgentName, ms: number, failed: boolean, status: string) => void;
 
   constructor(private run: Runner) {}
 
@@ -109,10 +110,11 @@ export class Orchestrator {
     const action = String(args?.action || '');
     const agent = agentFor(action);
     const gate = this.policyCheck(action, args, typed);
-    if (gate?.result) { this.record(agent, 0, true); return gate.result; }
+    // Paused, module off or waiting for the user's yes: nothing ran, so nothing failed.
+    if (gate?.result) return gate.result;
     if (gate?.args) args = gate.args;
     const blocked = this.securityCheck(action, args, typed);
-    if (blocked) { this.record(agent, 0, true); return blocked; }
+    if (blocked) return blocked;
     // The same request already running (Gemini sometimes repeats a call with a new id): share its result.
     const key = name + ':' + JSON.stringify(args ?? {});
     const running = this.inFlight.get(key);
@@ -121,11 +123,12 @@ export class Orchestrator {
     const work = (async () => {
       try {
         const result = await this.run(name, args);
-        this.record(agent, performance.now() - started, FAILED.has(String(result?.status)));
+        const status = String(result?.status ?? 'error');
+        this.record(agent, performance.now() - started, FAILED.has(status), status);
         return result ?? { status: 'error', message: 'The phone returned no result.' };
       } catch (error: any) {
         // An agent failure never takes FRIDAY down: it becomes a normal result Gemini can explain.
-        this.record(agent, performance.now() - started, true);
+        this.record(agent, performance.now() - started, true, 'crashed');
         return { status: 'error', message: 'That action failed on the phone. Say so briefly and offer to try again.' };
       } finally {
         this.inFlight.delete(key);
@@ -135,11 +138,11 @@ export class Orchestrator {
     return work;
   }
 
-  private record(agent: AgentName, ms: number, failed: boolean) {
+  private record(agent: AgentName, ms: number, failed: boolean, status: string) {
     const s = this.stats.get(agent) ?? { runs: 0, failures: 0, totalMs: 0, lastMs: 0 };
     s.runs++; if (failed) s.failures++; s.totalMs += ms; s.lastMs = Math.round(ms);
     this.stats.set(agent, s);
-    try { this.onRecord?.(agent, ms, failed); } catch { /* measurements never break an action */ }
+    try { this.onRecord?.(agent, ms, failed, status); } catch { /* measurements never break an action */ }
   }
 
   /** One line per agent for Settings diagnostics. */
