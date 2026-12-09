@@ -1447,7 +1447,8 @@ el('voice').onclick = () => {
     onUserSpeech: userSpeech,
     onUserVoiceFrame: frame => voiceTone.feed(frame),
     onVoiceUnclear: voiceUnclear,
-    onReplyLatency: ms => { if (ms >= 0 && ms < 60_000) { metric('live_reply'); metric('live_reply_ms', ms); } },
+    // Plain answers and answers after a phone action are counted apart, so a slow action does not look like slow voice.
+    onReplyLatency: (ms, kind) => { if (ms >= 0 && ms < 60_000) { const m = kind === 'action' ? 'live_action_reply' : 'live_reply'; metric(m); metric(m + '_ms', ms); } },
     connection: { createSocket: () => new MobileLiveTransport(bridge), voiceGate: voiceGateLink },
     onStateChange: liveState, onTranscription: liveTranscription,
     onToolCall: (name, args, callback) => { if (name !== 'mobile_action') { callback({ status: 'unsupported', message: 'That tool is unavailable on mobile.' }); return; } markActivity(); toolsRunning++; system?.setFrameInput({ activity: 'thinking', emotion: 'thinking' }); void modelDispatch(name, args).then(result => { toolsRunning = Math.max(0, toolsRunning - 1); if (FAILED_COMPANION.has(String(result?.status))) companionErrorUntil = Date.now() + 3500; markActivity(); notice(shown(result)); const action = String((args as any)?.action || ''); appendAction(action, result); trackAction(action, args, String(result?.status || '')); const tone = emotions.fromAction(action, String(result?.status || '')); system?.setFrameInput({ emotion: AVATAR_EMOTION[tone] });

@@ -284,7 +284,13 @@ export class MyraaAudioSession {
    */
   private onVoiceUnclear?: (kind: "unclear" | "low" | "unknown", score: number) => void;
   /** Time from the end of the user's speech to the start of FRIDAY's spoken reply (self-development measurements). */
-  private onReplyLatency?: (ms: number) => void;
+  private onReplyLatency?: (ms: number, kind: "voice" | "action") => void;
+  /**
+   * How the reply to the user's last spoken turn is measured: "voice" (a plain answer), "action" (FRIDAY ran a
+   * phone action first, so the wait includes the action), or "" (not measured: a typed or phone message was sent
+   * after the user stopped, so the next voice is not an answer to their words).
+   */
+  private replyKind: "voice" | "action" | "" = "";
   private onScreenVisionState?: (state: "idle" | "capturing" | "ready" | "error", info: { activeWindow?: string | null; error?: string | null }) => void;
   
   private connection?: AudioConnection;
@@ -339,7 +345,8 @@ export class MyraaAudioSession {
     /** Each microphone frame while the user (the owner, with Voice ID) is speaking, for the voice tone. */
     onUserVoiceFrame?: (samples: Float32Array) => void;
     onVoiceUnclear?: (kind: "unclear" | "low" | "unknown", score: number) => void;
-    onReplyLatency?: (ms: number) => void;
+    /** Time from the user's last word to FRIDAY's voice; kind "action" when a phone action ran in between. */
+    onReplyLatency?: (ms: number, kind: "voice" | "action") => void;
     connection?: AudioConnection;
   }) {
     this.onUserSpeech = handlers.onUserSpeech;
@@ -380,6 +387,8 @@ export class MyraaAudioSession {
   public sendText(text: string) {
     const trimmed = text.trim();
     if (!trimmed) return;
+    // The next reply answers this message, not the user's last spoken words: keep it out of the voice timing.
+    this.replyKind = "";
 
     if (this.currentState === "speaking") {
       this.emitConversationEvent("user_interrupted_myraa");
@@ -536,7 +545,9 @@ export class MyraaAudioSession {
             if (this.currentState !== "speaking" && this.timings.lastSpeechEndAt > 0 && this.timings.lastReplyStartAt < this.timings.lastSpeechEndAt) {
               this.timings.lastReplyStartAt = Date.now();
               this.timings.lastReplyLatencyMs = this.timings.lastReplyStartAt - this.timings.lastSpeechEndAt;
-              this.onReplyLatency?.(this.timings.lastReplyLatencyMs);
+              const kind = this.replyKind; this.replyKind = "";
+              // A plain reply that comes after 20 s answered something else (FRIDAY spoke up by herself later).
+              if (kind === "action" || (kind === "voice" && this.timings.lastReplyLatencyMs <= 20_000)) this.onReplyLatency?.(this.timings.lastReplyLatencyMs, kind);
             }
             this.playAudioPCMChunk(data.audio);
           }
@@ -575,6 +586,7 @@ export class MyraaAudioSession {
           if (data.type === "toolCall") {
             const { callId, name, args } = data;
             this.turn.tool(Date.now());
+            if (this.replyKind === "voice") this.replyKind = "action";
             this.onToolCall(name, args, (result) => {
               this.turn.toolDone(Date.now());
               // Send back execution result to server bridge
@@ -859,7 +871,7 @@ export class MyraaAudioSession {
       // The owner stopped talking (other people may still be talking): tell Gemini the turn is over
       // now, after the owner's audio, instead of waiting for the room to go quiet.
       this.userSpeaking = false;
-      this.timings.lastSpeechEndAt = Date.now();
+      this.timings.lastSpeechEndAt = Date.now(); this.replyKind = "voice";
       this.emitConversationEvent("user_stopped_speaking");
       this.onUserSpeech?.(false, true);
       const sent = this.liveReady && this.ws && this.ws.readyState === WebSocket.OPEN;
@@ -975,7 +987,7 @@ export class MyraaAudioSession {
       this.turn.start(Date.now());
     } else if (change === "stop") {
       this.userSpeaking = false;
-      this.timings.lastSpeechEndAt = Date.now();
+      this.timings.lastSpeechEndAt = Date.now(); this.replyKind = "voice";
       // No Voice ID: Gemini's own end-of-speech detection ends the turn; time it from the last loud frame.
       this.turn.stopped(Date.now() - (timestamp - this.levels.lastVoiceAt), 0, 0);
       this.emitConversationEvent("user_stopped_speaking", rms);

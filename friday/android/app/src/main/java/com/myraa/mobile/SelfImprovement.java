@@ -112,7 +112,7 @@ final class SelfImprovement {
     if(lr>=5&&lrMs/lr>2500){
       double avg=lrMs/1000.0/lr,pAvg=plr==0?0:plrMs/1000.0/plr;
       out.add(new Finding("voice_slow","Voice response speed","medium",30+Math.min(30,avg*5),2,
-        "Live voice replies started "+String.format(Locale.ROOT,"%.1f",avg)+" s after you stopped speaking, on average"+trend(avg,pAvg,plr>0)+".",
+        "Live voice replies started "+String.format(Locale.ROOT,"%.1f",avg)+" s after you stopped speaking, on average (replies after a phone action not counted)"+trend(avg,pAvg,plr>0)+".",
         "Check the end-of-turn timing and Voice ID pause in the timing log; a developer can tune them on a test build."));
     }
     long le=n(w,"live_error"),lrc=n(w,"live_reconnect"),ls=n(w,"live_switch");
@@ -164,9 +164,10 @@ final class SelfImprovement {
     return o;
   }
   private static JSONObject metricRow(Map<String,Long> m) throws JSONException{
-    long ok=n(m,"chat_ok"),fail=n(m,"chat_fail"),lr=n(m,"live_reply");
+    long ok=n(m,"chat_ok"),fail=n(m,"chat_fail"),lr=n(m,"live_reply"),la=n(m,"live_action_reply");
     return new JSONObject().put("text_replies",ok).put("text_failures",fail)
       .put("text_avg_ms",ok==0?0:n(m,"chat_ms")/ok).put("voice_avg_ms",lr==0?0:n(m,"live_reply_ms")/lr)
+      .put("voice_after_action_avg_ms",la==0?0:n(m,"live_action_reply_ms")/la)
       .put("live_errors",n(m,"live_error")).put("reconnects",n(m,"live_reconnect")).put("backup_model_used",n(m,"heal_fallback"))
       .put("retries_fixed",n(m,"heal_recovered")).put("crashes",n(m,"crash")).put("voice_unclear",n(m,"voice_unclear"));
   }
