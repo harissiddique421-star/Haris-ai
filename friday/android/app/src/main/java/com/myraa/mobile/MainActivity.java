@@ -283,7 +283,8 @@ public class MainActivity extends Activity {
     long now=android.os.SystemClock.elapsedRealtime();
     if(now-WakeWordService.guardianWokeAt>15_000)return false;
     WakeWordService.guardianWokeAt=0;
-    try{String pin=readSecret("unlockPin");if(!PinUnlock.validPin(pin))return false;PinUnlock.arm(pin,now);return true;}
+    boolean pattern=prefs(Announcer.PREFS).getBoolean("voicePinPattern",false);
+    try{String pin=readSecret("unlockPin");if(!PinUnlock.valid(pin,pattern))return false;PinUnlock.arm(pin,pattern,now);return true;}
     catch(Exception e){return false;}
   }
   /** A voice unlock that did not open the phone: after two in a row the feature turns itself off. */
@@ -761,12 +762,12 @@ public class MainActivity extends Activity {
           if (input.has("voicePin")) {
             JSONObject v = input.optJSONObject("voicePin"); boolean on = v != null && v.optBoolean("on");
             if (on) {
-              String pin = v.optString("pin", "").trim();
+              String pin = v.optString("pin", "").trim(); boolean pattern = v.optBoolean("pattern");
               if (!VoiceGuardian.enrolled(MainActivity.this) || !VoiceGuardian.wanted(MainActivity.this)) throw new IllegalArgumentException("Turn on Voice Guardian (FRIDAY wakes only for your voice) first.");
               if (!PhoneController.enabled(MainActivity.this)) throw new IllegalArgumentException("Turn on \"FRIDAY phone control\" in Accessibility settings first.");
-              if (!PinUnlock.validPin(pin)) throw new IllegalArgumentException("Enter your phone's PIN: 4 to 16 digits. A pattern or password lock cannot be unlocked by voice.");
+              if (!PinUnlock.valid(pin, pattern)) throw new IllegalArgumentException(pattern ? "Write your pattern as its dots in order, numbered like a keypad (1 2 3 / 4 5 6 / 7 8 9), for example 14789. At least 4 dots, each once." : "Enter your phone's PIN: 4 to 16 digits. A password lock cannot be unlocked by voice.");
               SharedPreferences.Editor e = prefs.edit(); writeSecret(e, "unlockPin", pin); if (!e.commit()) throw new IllegalArgumentException("The PIN could not be saved on this device.");
-              WakeWordService.setVoicePin(MainActivity.this, true); ControlLog.i("voice unlock: turned on by the owner");
+              WakeWordService.setVoicePin(MainActivity.this, true); getSharedPreferences(Announcer.PREFS, MODE_PRIVATE).edit().putBoolean("voicePinPattern", pattern).apply(); ControlLog.i("voice unlock: turned on by the owner (" + (pattern ? "pattern" : "PIN") + ")");
             } else { WakeWordService.setVoicePin(MainActivity.this, false); prefs.edit().remove("unlockPinCipher").remove("unlockPinIv").apply(); ControlLog.i("voice unlock: turned off"); }
           }
           if (input.has("wakeLocked")) { WakeWordService.setWhenLocked(MainActivity.this, input.optBoolean("wakeLocked")); WakeWordService.refresh(MainActivity.this); }

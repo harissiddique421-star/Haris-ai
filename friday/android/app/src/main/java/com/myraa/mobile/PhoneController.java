@@ -123,6 +123,7 @@ public class PhoneController extends AccessibilityService {
   private void typePin(){
     AccessibilityNodeInfo root=getRootInActiveWindow();if(root==null||root.getPackageName()==null||!PinUnlock.PAD_PACKAGES.contains(root.getPackageName().toString()))return;
     List<AccessibilityNodeInfo> all=new ArrayList<>();collect(root,all,0);
+    if(PinUnlock.pattern()){drawPattern(all);return;}
     final Map<Integer,AccessibilityNodeInfo> keys=new HashMap<>();AccessibilityNodeInfo enter=null;
     for(AccessibilityNodeInfo n:all){
       if(!n.isVisibleToUser())continue;
@@ -144,6 +145,23 @@ public class PhoneController extends AccessibilityService {
         else{if(ok!=null)ok.performAction(AccessibilityNodeInfo.ACTION_CLICK);java.util.Arrays.fill(pin,'\0');}
       },90L*i);
     }
+  }
+  /** Pattern lock: draw the saved pattern on Android's pattern grid in one stroke (see PinUnlock). */
+  private void drawPattern(List<AccessibilityNodeInfo> all){
+    AccessibilityNodeInfo grid=null;
+    for(AccessibilityNodeInfo n:all){
+      if(!n.isVisibleToUser())continue;
+      String id=n.getViewIdResourceName();CharSequence cls=n.getClassName();
+      if((id!=null&&id.endsWith(":id/lockPatternView"))||(cls!=null&&cls.toString().endsWith("LockPatternView"))){grid=n;break;}
+    }
+    if(grid==null)return; // not the pattern screen (yet)
+    Rect r=new Rect();grid.getBoundsInScreen(r);if(r.width()<100||r.height()<100)return;
+    char[] code=PinUnlock.take(SystemClock.elapsedRealtime());if(code==null)return;
+    float[][] pts=PinUnlock.patternPoints(code,r.left,r.top,r.right,r.bottom);java.util.Arrays.fill(code,'\0');
+    Path p=new Path();p.moveTo(pts[0][0],pts[0][1]);for(int i=1;i<pts.length;i++)p.lineTo(pts[i][0],pts[i][1]);
+    ControlLog.i("voice unlock: drawing the saved pattern on Android's pattern grid");
+    try{dispatchGesture(new GestureDescription.Builder().addStroke(new GestureDescription.StrokeDescription(p,0,Math.max(300,140L*pts.length))).build(),null,null);}
+    catch(RuntimeException e){ControlLog.i("voice unlock: Android refused the pattern gesture");}
   }
   /** The user asked by voice to share the screen: press Start on Android's prompt if it names FRIDAY. */
   private void pressShareStart(){

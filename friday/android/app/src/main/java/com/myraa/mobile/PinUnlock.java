@@ -10,7 +10,7 @@ import java.util.regex.*;
  * When Voice Guardian has just matched "Wake up FRIDAY" in the owner's voice on a locked phone, MainActivity
  * shows Android's lock screen and arms this with the saved PIN (kept encrypted with the Android Keystore).
  * FRIDAY's phone-control switch then presses the PIN keys on Android's own PIN pad, once. The PIN is held in
- * memory for a few seconds only, never logged, never sent anywhere. After two unlocks that did not work in a
+ * memory for a few seconds only (or, for a pattern lock, draws the saved pattern on Android's pattern grid), never logged, never sent anywhere. After two unlocks that did not work in a
  * row the feature turns itself off.
  */
 final class PinUnlock {
@@ -22,9 +22,27 @@ final class PinUnlock {
   private static final Set<String> ENTER=new HashSet<>(Arrays.asList("enter","ok","done","confirm","go","ٹھیک ہے","दर्ज करें"));
 
   static boolean validPin(String pin){return pin!=null&&pin.matches("[0-9]{4,16}");}
+  /**
+   * A pattern written as the dots in drawing order, numbered like a phone keypad (1 2 3 / 4 5 6 / 7 8 9),
+   * for example "14789" for an L. Android needs at least 4 dots, each used once.
+   */
+  static boolean validPattern(String p){
+    if(p==null||!p.matches("[1-9]{4,9}"))return false;
+    boolean[] seen=new boolean[10];for(char c:p.toCharArray()){if(seen[c-'0'])return false;seen[c-'0']=true;}
+    return true;
+  }
+  static boolean valid(String code,boolean pattern){return pattern?validPattern(code):validPin(code);}
+  /** Centres of the pattern's dots, in order, on a 3x3 grid filling the middle square of the given view bounds. */
+  static float[][] patternPoints(char[] code,int left,int top,int right,int bottom){
+    float w=right-left,h=bottom-top,size=Math.min(w,h),cell=size/3f,x0=left+(w-size)/2f,y0=top+(h-size)/2f;
+    float[][] out=new float[code.length][2];
+    for(int i=0;i<code.length;i++){int d=code[i]-'1';out[i][0]=x0+cell*(d%3+0.5f);out[i][1]=y0+cell*(d/3+0.5f);}
+    return out;
+  }
 
-  private static char[] pin;private static long until=0;
-  static synchronized void arm(String p,long now){if(!validPin(p))return;pin=p.toCharArray();until=now+ARM_MS;}
+  private static char[] pin;private static long until=0;private static boolean isPattern;
+  static synchronized void arm(String p,boolean pattern,long now){if(!valid(p,pattern))return;pin=p.toCharArray();isPattern=pattern;until=now+ARM_MS;}
+  static synchronized boolean pattern(){return isPattern;}
   static synchronized boolean armed(long now){if(until<=now)clear();return pin!=null;}
   /** The PIN, once: the first caller gets it and it is gone from memory afterwards. */
   static synchronized char[] take(long now){if(until<=now||pin==null){clear();return null;}char[] p=pin;pin=null;until=0;return p;}
