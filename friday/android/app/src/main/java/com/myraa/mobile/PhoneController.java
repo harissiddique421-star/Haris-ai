@@ -93,6 +93,7 @@ public class PhoneController extends AccessibilityService {
   private static String squash(CharSequence s){return s==null?"":s.toString().replace(' ',' ').trim().replaceAll("\\s+"," ");}
 
   @Override public void onAccessibilityEvent(AccessibilityEvent event){
+    if(event!=null&&event.getPackageName()!=null&&PinUnlock.PAD_PACKAGES.contains(event.getPackageName().toString())&&PinUnlock.armed(SystemClock.elapsedRealtime()))typePin();
     if(event!=null&&event.getPackageName()!=null&&ShareConsent.armed(SystemClock.elapsedRealtime())&&ShareConsent.PROMPT_PACKAGES.contains(event.getPackageName().toString()))pressShareStart();
     Job j=current();if(j==null||event==null||event.getPackageName()==null||!j.pkg.contentEquals(event.getPackageName()))return;
     AccessibilityNodeInfo root=getRootInActiveWindow();if(root==null||root.getPackageName()==null||!j.pkg.contentEquals(root.getPackageName()))return;
@@ -117,6 +118,32 @@ public class PhoneController extends AccessibilityService {
       ControlLog.i("whatsapp send: verify "+(cleared?"ok, message box cleared after "+waited+" ms":"failed, text still in the box after "+waited+" ms"));
       mine.done.done(cleared,cleared?"sent":"the message is still in WhatsApp's box after pressing Send");
     }},150);
+  }
+  /** Voice PIN unlock: press the owner's PIN on Android's own PIN pad, once (see PinUnlock). Never logs the PIN. */
+  private void typePin(){
+    AccessibilityNodeInfo root=getRootInActiveWindow();if(root==null||root.getPackageName()==null||!PinUnlock.PAD_PACKAGES.contains(root.getPackageName().toString()))return;
+    List<AccessibilityNodeInfo> all=new ArrayList<>();collect(root,all,0);
+    final Map<Integer,AccessibilityNodeInfo> keys=new HashMap<>();AccessibilityNodeInfo enter=null;
+    for(AccessibilityNodeInfo n:all){
+      if(!n.isVisibleToUser())continue;
+      String id=n.getViewIdResourceName(),l=label(n);
+      int d=PinUnlock.digitOf(id,l);
+      if(d>=0&&!keys.containsKey(d)){AccessibilityNodeInfo c=n.isClickable()?n:clickableAncestor(n);if(c!=null)keys.put(d,c);}
+      else if(enter==null&&PinUnlock.isEnter(id,l)){AccessibilityNodeInfo c=n.isClickable()?n:clickableAncestor(n);if(c!=null)enter=c;}
+    }
+    if(keys.size()<10)return; // not the PIN pad (yet)
+    final char[] pin=PinUnlock.take(SystemClock.elapsedRealtime());if(pin==null)return;
+    if(!PinUnlock.padHas(keys.keySet(),pin)){java.util.Arrays.fill(pin,'\0');return;}
+    ControlLog.i("voice unlock: entering the saved PIN on Android's PIN pad");
+    final AccessibilityNodeInfo ok=enter;
+    // One key every 90 ms, like a quick finger, then Enter if the pad has one (many unlock on the last digit).
+    for(int i=0;i<=pin.length;i++){
+      final int at=i;
+      main.postDelayed(()->{
+        if(at<pin.length){AccessibilityNodeInfo k=keys.get(pin[at]-'0');if(k!=null)k.performAction(AccessibilityNodeInfo.ACTION_CLICK);}
+        else{if(ok!=null)ok.performAction(AccessibilityNodeInfo.ACTION_CLICK);java.util.Arrays.fill(pin,'\0');}
+      },90L*i);
+    }
   }
   /** The user asked by voice to share the screen: press Start on Android's prompt if it names FRIDAY. */
   private void pressShareStart(){

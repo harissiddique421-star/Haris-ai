@@ -463,6 +463,9 @@ app.innerHTML = `
         <small>Locked phone: FRIDAY turns the screen on, then you unlock with fingerprint, face or PIN before it does anything. Uses noticeably more battery.</small>
         <label class="check"><input id="voice-unlock" type="checkbox"> Unlock by voice: "FRIDAY, unlock my phone and open YouTube"</label>
         <small>FRIDAY only brings up your phone's own lock screen. You unlock with your fingerprint, face, PIN or pattern as usual, and FRIDAY never sees or saves them. Then it opens YouTube, WhatsApp, Chrome, Maps, Instagram, Gmail or Spotify. A request waits one minute and is dropped if you cancel.</small>
+        <label class="check"><input id="voice-pin" type="checkbox"> Unlock with my voice alone: FRIDAY enters my PIN</label>
+        <div id="voice-pin-row" class="row" hidden><input id="voice-pin-code" type="password" inputmode="numeric" autocomplete="off" maxlength="16" placeholder="Phone PIN (4-16 digits)"><button id="voice-pin-save" type="button">Save PIN</button></div>
+        <small>Your choice and your risk: when Voice Guardian hears "Wake up FRIDAY" in your voice on a locked phone, FRIDAY's phone-control switch types your PIN on Android's own PIN pad. A good recording of your voice could also open the phone. Needs Voice Guardian and "FRIDAY phone control" on, and a PIN lock (not a pattern or password). The PIN stays encrypted on this phone and is never sent anywhere. After two unlocks that do not work, it turns itself off.</small>
         <label>Wake sensitivity<select id="wake-sensitivity"><option value="low">Low · fewer false wakes (TV, music)</option><option value="balanced">Balanced</option><option value="high">High · wakes more easily</option></select></label>
         <label class="check"><input id="wake-name-only" type="checkbox"> Also wake when I say just "FRIDAY" (needs a clear, confident match)</label>
         <p class="wake-status">Wake word: <b id="wake-status">Off</b></p>
@@ -727,6 +730,7 @@ function renderWake() {
   el<HTMLInputElement>('wake-word').checked = !!w.on;
   el<HTMLInputElement>('wake-locked').checked = !!w.locked;
   el<HTMLInputElement>('voice-unlock').checked = w.voiceUnlock !== false;
+  el<HTMLInputElement>('voice-pin').checked = !!w.voicePin; el('voice-pin-row').hidden = !!w.voicePin;
   el<HTMLInputElement>('guardian-on').checked = !!(w.guardian && w.enrolled);
   el<HTMLInputElement>('guardian-on').disabled = !w.enrolled;
   el<HTMLButtonElement>('guardian-record').disabled = !!w.recording;
@@ -1586,6 +1590,17 @@ el('routine-save').onclick = () => {
   bridge?.setAssistant?.(JSON.stringify({ saveRoutine: { name, steps } })); el<HTMLInputElement>('routine-name').value = ''; el<HTMLTextAreaElement>('routine-steps').value = '';
 };
 el('wake-locked').onchange = () => bridge?.setAssistant?.(JSON.stringify({ wakeLocked: el<HTMLInputElement>('wake-locked').checked }));
+el('voice-pin').onchange = () => {
+  const on = el<HTMLInputElement>('voice-pin').checked;
+  // Turning it on needs the PIN first; turning it off deletes the saved PIN at once.
+  if (on) { el('voice-pin-row').hidden = false; el<HTMLInputElement>('voice-pin').checked = false; el('voice-pin-code').focus(); }
+  else { el('voice-pin-row').hidden = true; bridge?.setAssistant?.(JSON.stringify({ voicePin: { on: false } })); }
+};
+el('voice-pin-save').onclick = () => {
+  const input = el<HTMLInputElement>('voice-pin-code'); const pin = input.value.trim(); input.value = '';
+  if (!/^[0-9]{4,16}$/.test(pin)) { notice('Enter your phone PIN: 4 to 16 digits.'); return; }
+  bridge?.setAssistant?.(JSON.stringify({ voicePin: { on: true, pin } }));
+};
 el('voice-unlock').onchange = () => bridge?.setAssistant?.(JSON.stringify({ voiceUnlock: el<HTMLInputElement>('voice-unlock').checked }));
 el('guardian-on').onchange = () => bridge?.setAssistant?.(JSON.stringify({ guardian: el<HTMLInputElement>('guardian-on').checked }));
 el('guardian-record').onclick = () => { guardianBusy = true; el('guardian-note').textContent = 'Get ready…'; el<HTMLButtonElement>('guardian-record').disabled = true; bridge?.guardianRecord?.(); };
