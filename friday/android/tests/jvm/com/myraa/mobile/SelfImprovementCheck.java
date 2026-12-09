@@ -54,8 +54,12 @@ public final class SelfImprovementCheck {
     s = add(s, today, "live_reply", 1, 6); s = add(s, today, "live_reply_ms", 3200, 6);
     s = add(s, today, "crash", 1, 2);
     s = add(s, today, "agent_run:media", 1, 4); s = add(s, today, "agent_fail:media", 1, 2);
+    s = add(s, today, "agent_run:accessibility", 1, 10); s = add(s, today, "agent_fail:accessibility", 1, 6);
+    s = add(s, today, "agent_why:accessibility:unavailable", 1, 4); s = add(s, today, "agent_why:accessibility:failed", 1, 2);
     s = add(s, today, "live_error", 1, 3);
     fs = SelfImprovement.analyze(s, today);
+    SelfImprovement.Finding acc = finding(fs, "agent_accessibility");
+    check(acc != null && acc.evidence.contains("most often \"unavailable\" (4)") && acc.suggestion.contains("Unrestricted"), "failing agent names its most common reason");
     check(finding(fs, "chat_slow") != null, "slow text replies found");
     check(finding(fs, "voice_slow") != null && finding(fs, "voice_slow").evidence.contains("3.2 s"), "slow voice replies found with average");
     check(finding(fs, "crashes") != null, "crashes found");

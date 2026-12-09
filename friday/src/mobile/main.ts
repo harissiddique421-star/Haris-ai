@@ -160,7 +160,8 @@ const voiceTone = new VoiceTone(); let lastToneCue: ToneCue = null;
 const orchestrator = new Orchestrator(runMobileAction);
 /** Self-development measurements: counts and timings only, stored on the phone. */
 function metric(kind: string, value = 1) { try { bridge?.selfDevMetric?.(kind, value); } catch { /* never breaks a call */ } }
-orchestrator.onRecord = (agent, _ms, failed) => { metric('agent_run:' + agent); if (failed) metric('agent_fail:' + agent); };
+// A failure is also counted by its status (e.g. unavailable = accessibility switch on but not connected), so the self-report can say why.
+orchestrator.onRecord = (agent, _ms, failed, status) => { metric('agent_run:' + agent); if (failed) { metric('agent_fail:' + agent); metric('agent_why:' + agent + ':' + status.replace(/[^a-z_]/g, '').slice(0, 30)); } };
 const convo = { currentApp: '', media: '', lastAction: '', lastStatus: '', pendingConfirmation: false };
 const MEDIA_ACTIONS = new Set(['search_youtube', 'play_music', 'resume_video']);
 function trackAction(action: string, args: any, status: string) {

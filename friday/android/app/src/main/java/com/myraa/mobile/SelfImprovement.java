@@ -142,9 +142,15 @@ final class SelfImprovement {
     for(Map.Entry<String,Long> e:w.entrySet()){
       if(!e.getKey().startsWith("agent_run:"))continue;
       String agent=e.getKey().substring(10);long runs=e.getValue(),failed=n(w,"agent_fail:"+agent);
-      if(runs>=3&&failed*100>=runs*30)out.add(new Finding("agent_"+agent,"Phone actions ("+agent+")","medium",30+failed*100.0/runs/3,2,
-        failed+" of "+runs+" "+agent+" actions failed ("+pct(failed,runs)+").",
-        "Check the permissions this agent needs in Settings > Permissions; if they are all allowed, a developer should look at the action history for the failing steps."));
+      if(runs<3||failed*100<runs*30)continue;
+      // The most common reason, counted by status since this version.
+      String why="";long whyN=0;String prefix="agent_why:"+agent+":";
+      for(Map.Entry<String,Long> r:w.entrySet())if(r.getKey().startsWith(prefix)&&r.getValue()>whyN){whyN=r.getValue();why=r.getKey().substring(prefix.length());}
+      String advice="unavailable".equals(why)&&"accessibility".equals(agent)
+        ?"Most failures were Android not connecting FRIDAY's phone-control switch in time. Turn \"FRIDAY phone control\" off and on once in Accessibility settings, and set FRIDAY's battery use to Unrestricted so Android does not stop it."
+        :"Check the permissions this agent needs in Settings > Permissions; if they are all allowed, a developer should look at the action history for the failing steps.";
+      out.add(new Finding("agent_"+agent,"Phone actions ("+agent+")","medium",30+failed*100.0/runs/3,2,
+        failed+" of "+runs+" "+agent+" actions failed ("+pct(failed,runs)+")"+(why.isEmpty()?"":", most often \""+why+"\" ("+whyN+")")+".",advice));
     }
     long hp=n(w,"health_problem"),hc=n(w,"health_check");
     if(hc>0&&hp>0)out.add(new Finding("health_problems","Setup","low",15+Math.min(20,hp),3,

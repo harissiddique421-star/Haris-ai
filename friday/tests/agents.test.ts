@@ -59,6 +59,17 @@ test('self_report belongs to the health agent and every run is reported for self
   await o.dispatch('mobile_action', { action: 'battery' }, true);
   assert.deepEqual(seen, [['device', false], ['device', true]]);
   o.onRecord = () => { throw new Error('broken observer'); };
+  o.onRecord = (agent, _ms, failed, status) => seen.push([agent + ':' + status, failed]);
+  // Refused before running (paused, waiting for the user's yes) is not a failed action.
+  o.policy = { autonomy: 'balanced', paused: true };
+  await o.dispatch('mobile_action', { action: 'tap', target: 'OK' });
+  o.policy = { autonomy: 'assisted', paused: false };
+  await o.dispatch('mobile_action', { action: 'tap', target: 'OK' });
+  assert.equal(seen.length, 2, 'nothing recorded for actions that did not run');
+  o.policy = { autonomy: 'balanced', paused: false };
+  await o.dispatch('mobile_action', { action: 'battery' }, true);
+  assert.deepEqual(seen.at(-1), ['device:failed', true]);
+  o.onRecord = () => { throw new Error('broken observer'); };
   assert.equal((await o.dispatch('mobile_action', { action: 'torch', on: false }, true)).status, 'done');
 });
 test('master pause: nothing runs except ending the pause', async () => {
