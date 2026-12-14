@@ -156,11 +156,33 @@ public class PhoneController extends AccessibilityService {
     }
     if(grid==null)return; // not the pattern screen (yet)
     Rect r=new Rect();grid.getBoundsInScreen(r);if(r.width()<100||r.height()<100)return;
+    // The lock screen slides in: a pattern drawn while it still moves misses the dots, counts as a wrong try, and
+    // two of those turned voice unlock off. Wait until the grid has stood still, then look again.
+    if(!PinUnlock.settled(r.left,r.top,r.right,r.bottom,SystemClock.elapsedRealtime())){
+      main.postDelayed(()->{if(PinUnlock.armed(SystemClock.elapsedRealtime()))typePin();},PinUnlock.SETTLE_MS+30);return;
+    }
+    // Android describes each of the grid's nine dots (with its real place on screen) to accessibility services; use
+    // those when present, because the dots are not always spread evenly over the whole grid view.
+    java.util.List<float[]> dots=new ArrayList<>();
+    for(AccessibilityNodeInfo n:all){
+      if(n==grid)continue;
+      Rect d=new Rect();n.getBoundsInScreen(d);
+      if(d.isEmpty()||!r.contains(d)||d.width()>r.width()/2||d.height()>r.height()/2)continue;
+      if(!isInside(n,grid))continue;
+      dots.add(new float[]{d.exactCenterX(),d.exactCenterY()});
+    }
+    float[][] keypad=PinUnlock.keypadOrder(dots);
     char[] code=PinUnlock.take(SystemClock.elapsedRealtime());if(code==null)return;
-    float[][] pts=PinUnlock.patternPoints(code,r.left,r.top,r.right,r.bottom);java.util.Arrays.fill(code,'\0');
-    Path p=new Path();p.moveTo(pts[0][0],pts[0][1]);for(int i=1;i<pts.length;i++)p.lineTo(pts[i][0],pts[i][1]);
-    ControlLog.i("voice unlock: drawing the saved pattern on Android's pattern grid");
-    try{dispatchGesture(new GestureDescription.Builder().addStroke(new GestureDescription.StrokeDescription(p,0,Math.max(300,140L*pts.length))).build(),null,null);}
+    float[][] pts=keypad!=null?PinUnlock.patternPoints(code,keypad):PinUnlock.patternPoints(code,r.left,r.top,r.right,r.bottom);java.util.Arrays.fill(code,'\0');
+    // A short press on the first dot before moving, like a finger, then an even stroke through the others.
+    Path p=new Path();p.moveTo(pts[0][0],pts[0][1]);p.lineTo(pts[0][0]+1,pts[0][1]+1);for(int i=1;i<pts.length;i++)p.lineTo(pts[i][0],pts[i][1]);
+    ControlLog.i("voice unlock: drawing the saved pattern on Android's pattern grid ("+(keypad!=null?"dots reported by Android":"grid size")+")");
+    try{
+      boolean sent=dispatchGesture(new GestureDescription.Builder().addStroke(new GestureDescription.StrokeDescription(p,0,Math.max(400,180L*pts.length))).build(),new GestureResultCallback(){
+        @Override public void onCancelled(GestureDescription g){ControlLog.i("voice unlock: the pattern gesture was interrupted");}
+      },null);
+      if(!sent)ControlLog.i("voice unlock: Android did not take the pattern gesture");
+    }
     catch(RuntimeException e){ControlLog.i("voice unlock: Android refused the pattern gesture");}
   }
   /** The user asked by voice to share the screen: press Start on Android's prompt if it names FRIDAY. */
@@ -295,6 +317,11 @@ public class PhoneController extends AccessibilityService {
       if(contains==null&&want.length()>=3&&l.contains(want))contains=n;
     }
     return starts!=null?starts:contains;
+  }
+  /** True when node is the given ancestor or below it. */
+  private static boolean isInside(AccessibilityNodeInfo node,AccessibilityNodeInfo ancestor){
+    for(AccessibilityNodeInfo n=node.getParent();n!=null;n=n.getParent())if(n.equals(ancestor))return true;
+    return false;
   }
   private static void collect(AccessibilityNodeInfo n,List<AccessibilityNodeInfo> out,int depth){if(n==null||depth>40||out.size()>600)return;out.add(n);for(int i=0;i<n.getChildCount();i++)collect(n.getChild(i),out,depth+1);}
 

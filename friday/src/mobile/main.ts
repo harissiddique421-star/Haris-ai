@@ -15,10 +15,10 @@ import { ConversationContextManager, ConversationCooldownManager, ConversationIn
 import { drawPattern, patternMessage, closePattern } from './pattern';
 import fridayLogo from '../../branding/friday-icon-small.png';
 import fridayCore from '../../branding/friday-icon.png';
-import { CharacterSystem } from '../character/core/CharacterSystem';
+// The 3D character (three.js and its loaders) is loaded only when its model is in the app, so the WebView does not
+// parse that large code at every start.
+import type { CharacterSystem } from '../character/core/CharacterSystem';
 import { evelynConfig } from '../character/config/characters/evelyn';
-import { qualityProfile, withQuality } from '../character/core/quality';
-import { setCharacterRealism } from '../character/materials/AnimeMaterial';
 import { parseCharacterCommand } from '../../shared/character/commands';
 import { ConfirmMemory } from './confirmYes';
 import { VISION_NAMES, visionMessage } from './vision';
@@ -1149,11 +1149,29 @@ function settingsProgress(active: boolean, message: string) {
   el('settings-status').textContent = message;
   for (const control of document.querySelectorAll<HTMLInputElement | HTMLSelectElement | HTMLButtonElement>('#settings-panel input,#settings-panel select,#save,#check-connection')) control.disabled = active;
 }
+/** Whether the 3D character's model is in this build (APKs built without it show the FRIDAY core instead). */
+let modelPresent: Promise<boolean> | null = null;
+function hasModel(): Promise<boolean> {
+  return modelPresent ||= fetch(evelynConfig.modelUrl).then(r => { void r.body?.cancel().catch(() => {}); return r.ok; }, () => false);
+}
+/**
+ * Faster start: the FRIDAY core picture shows at once. The 3D character (a WebGL scene) is only built when its
+ * model is really in the app, and only after the first screen is up; before, every start built the whole 3D scene
+ * first and then found no model.
+ */
 async function loadAvatar() {
   const mine = ++generation; system?.dispose(); system = null;
-  el('avatar').replaceChildren(); const canvas = document.createElement('canvas'); el('avatar').appendChild(canvas);
-  el('avatar-status').textContent = 'Loading your character…';
+  el('avatar').querySelectorAll('canvas').forEach(c => c.remove());
+  if (!el('avatar').querySelector('.friday-core')) showCore();
+  if (!(await hasModel())) return;
+  await new Promise(done => ('requestIdleCallback' in window ? (window as any).requestIdleCallback(done, { timeout: 1200 }) : setTimeout(done, 300)));
+  if (mine !== generation) return;
+  const canvas = document.createElement('canvas'); canvas.style.cssText = 'position:absolute;inset:0;opacity:0;transition:opacity .4s';
+  el('avatar').appendChild(canvas);
   try {
+    const [{ CharacterSystem }, { qualityProfile, withQuality }, { setCharacterRealism }] = await Promise.all([
+      import('../character/core/CharacterSystem'), import('../character/core/quality'), import('../character/materials/AnimeMaterial')]);
+    if (mine !== generation) { canvas.remove(); return; }
     const base = qualityProfile(state.quality);
     const quality = { ...base, maxPixelRatio: state.quality === 'low' ? 0.85 : state.quality === 'balanced' ? 1 : 1.5, maxTextureSize: state.quality === 'high' ? 2048 : state.quality === 'low' ? 512 : 1024, targetFps: 30, shadows: false, cloth: false, antialias: false };
     const instance = new CharacterSystem({ canvas, config: withQuality(evelynConfig, quality), quality,
@@ -1162,9 +1180,11 @@ async function loadAvatar() {
     setCharacterRealism(0.65); await instance.load(); if (mine !== generation) return;
     if (fullBody) instance.frameFullBody();
     instance.setEyeTracking(true); if (foreground && !document.hidden) instance.start();
-    el('avatar-status').textContent = '';
+    // The character fades in over the core, then the core goes.
+    el('avatar-status').textContent = ''; canvas.style.opacity = '1'; document.querySelector('.gestures')?.removeAttribute('hidden'); setTimeout(() => { if (mine === generation) el('avatar').querySelector('.friday-core')?.remove(); }, 450);
   } catch (error) {
     if (mine !== generation) return;
+    canvas.remove();
     if (/404|Failed to fetch model/i.test(String(error))) { showCore(); return; }
     el('avatar-status').textContent = `Avatar could not load. ${String(error)}`;
   }
@@ -1836,11 +1856,12 @@ async function checkinTalk() {
   if (liveActive()) { listeningMinimized = false; showListening(true); return; }
   checkinStarting = true; el('voice').click(); checkinStarting = false;
 }
-if (bridge?.consumeWake?.()) setTimeout(() => void wakeUp(), 400); else if (takeOrder()) { /* the order starts the voice session */ } else if (bridge?.consumeCheckin?.()) setTimeout(() => void checkinTalk(), 400); else setTimeout(() => void appGate(), 1500);
+if (bridge?.consumeWake?.()) setTimeout(() => void wakeUp(), 400); else if (takeOrder()) { /* the order starts the voice session */ } else if (bridge?.consumeCheckin?.()) setTimeout(() => void checkinTalk(), 400); else setTimeout(() => void appGate(), 500);
 window.addEventListener('myraa:lifecycle', event => { if ((event as CustomEvent).detail?.active) { setTimeout(() => void appGate(), 300); takeOrder(); renderOrders(); } });
 renderHistory(); refreshSettings(); void loadAvatar();
 el('boot-version').textContent = 'v' + (state.version || '1.0');
 el('connection-pill').textContent = state.keyConfigured ? 'Ready' : 'Setup';
 (window as any).__fridayReady = true;
-setTimeout(() => el('boot').classList.add('done'), 1400); setTimeout(() => el('boot').remove(), 2100);
+// Short splash: the app is ready by now, so it no longer waits a fixed 1.4 seconds at every start.
+setTimeout(() => el('boot').classList.add('done'), 550); setTimeout(() => el('boot').remove(), 1000);
 if (!bridge) notice('Browser preview — native chat and voice run in the Android app.');

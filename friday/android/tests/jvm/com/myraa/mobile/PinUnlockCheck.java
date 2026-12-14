@@ -35,6 +35,20 @@ public class PinUnlockCheck {
     check(pts[0][0] == 50 && pts[0][1] == 150 && pts[1][0] == 150 && pts[1][1] == 250 && pts[2][0] == 250 && pts[2][1] == 350, "dot centres on the grid");
     float[][] wide = PinUnlock.patternPoints("3".toCharArray(), 0, 0, 600, 300);
     check(wide[0][0] == 400 && wide[0][1] == 50, "grid is the middle square of a wide view");
+    List<float[]> reported = new ArrayList<>();
+    // Android's dots, shuffled, on a grid whose dots are not spread over the whole view.
+    for (int d : new int[]{9, 1, 5, 3, 7, 2, 8, 4, 6}) reported.add(new float[]{100 + ((d - 1) % 3) * 200, 500 + ((d - 1) / 3) * 180});
+    float[][] keypad = PinUnlock.keypadOrder(reported);
+    check(keypad != null && keypad[0][0] == 100 && keypad[0][1] == 500 && keypad[2][0] == 500 && keypad[8][1] == 860, "dots Android reports are put in keypad order");
+    float[][] drawn = keypad == null ? null : PinUnlock.patternPoints("357".toCharArray(), keypad);
+    check(drawn != null && drawn[0][0] == 500 && drawn[0][1] == 500 && drawn[1][0] == 300 && drawn[2][1] == 860, "the pattern follows Android's dots");
+    check(PinUnlock.keypadOrder(reported.subList(0, 8)) == null, "fewer than nine dots: grid size is used instead");
+    List<float[]> line = new ArrayList<>(); for (int i = 0; i < 9; i++) line.add(new float[]{i * 10, 100});
+    check(PinUnlock.keypadOrder(line) == null, "nine things in one line are not the grid");
+    check(!PinUnlock.settled(0, 0, 300, 300, 1000) && !PinUnlock.settled(0, 0, 300, 300, 1100), "grid that just appeared: wait");
+    check(PinUnlock.settled(0, 0, 300, 300, 1000 + PinUnlock.SETTLE_MS), "grid that stood still: draw");
+    check(!PinUnlock.settled(0, 40, 300, 340, 1000 + PinUnlock.SETTLE_MS + 10), "grid that moved: wait again");
+    PinUnlock.clear();
     if (failed > 0) { System.out.println(failed + " PIN unlock checks failed."); System.exit(1); }
     System.out.println("PIN unlock checks passed.");
   }
