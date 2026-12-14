@@ -358,28 +358,7 @@ public class MainActivity extends Activity {
         final WebView page = view;
         view.postDelayed(() -> { if (web == page && !isFinishing()) page.evaluateJavascript("window.__fridayReady===true", ready -> { if (web == page && !"true".equals(ready)) startupFailed(); }); }, 12000);
       }
-      @Override public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
-        Uri uri = request.getUrl();
-        if (!"https".equals(uri.getScheme()) || !"appassets.androidplatform.net".equals(uri.getHost())) return blocked();
-        String file = uri.getPath();
-        if (file == null || !file.startsWith("/assets/") || file.contains("..") || file.contains("\\")) return blocked();
-        file = file.substring(8);
-        try {
-          String ext = file.substring(file.lastIndexOf('.') + 1).toLowerCase(Locale.ROOT);
-          String mime = "application/octet-stream";
-          if (ext.equals("html")) mime = "text/html";
-          if (ext.equals("js")) mime = "text/javascript";
-          if (ext.equals("css")) mime = "text/css";
-          if (ext.equals("json")) mime = "application/json";
-          if (ext.equals("png")) mime = "image/png";
-          if (ext.equals("jpg") || ext.equals("jpeg")) mime = "image/jpeg";
-          if (ext.equals("bmp")) mime = "image/bmp";
-          Map<String,String> headers = new HashMap<>();
-          headers.put("X-Content-Type-Options", "nosniff");
-          headers.put("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' wss://generativelanguage.googleapis.com; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'");
-          return new WebResourceResponse(mime, "UTF-8", 200, "OK", headers, getAssets().open(file));
-        } catch (Exception ignored) { return new WebResourceResponse("text/plain", "UTF-8", 404, "Not Found", null, new ByteArrayInputStream(new byte[0])); }
-      }
+      @Override public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) { return BundledAssets.serve(MainActivity.this, request); }
       @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) { return true; }
       @Override public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
         ControlLog.i("app: page engine " + (detail.didCrash() ? "crashed" : "was closed by Android to free memory") + (LiveVoiceService.running ? ", the Live call and any screen share end" : ""));
@@ -452,7 +431,6 @@ public class MainActivity extends Activity {
     message.setOnClickListener(v -> createWebView()); setContentView(message);
   }
 
-  private WebResourceResponse blocked() { return new WebResourceResponse("text/plain", "UTF-8", 403, "Blocked", null, new ByteArrayInputStream(new byte[0])); }
   /** Tells the Live model the real, current state of the control layer so it does not ask for Accessibility when it is already on. */
   private String controlPrompt() {
     boolean ready = PhoneController.get() != null, on = PhoneController.enabled(this);

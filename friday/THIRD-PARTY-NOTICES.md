@@ -41,6 +41,14 @@ export because redistribution rights have not been verified. Private local
 builds preserve it. Source-only builds generate a neutral letter M icon when
 artwork is absent; this does not create or substitute a character model.
 
+## FRIDAY's bundled 3D character (VRM)
+
+`characters/vrm/friday.vrm` is pixiv Inc.'s VRM 1.0 sample model
+(VRM1_Constraint_Twist_Sample, (c) 2022 pixiv Inc.). Its embedded VRM Public
+License 1.0 allows redistribution, modification and commercial use without
+credit (hateful or antisocial use is not allowed). It is bundled in every APK.
+See `characters/vrm/LICENSE.md`. It is loaded with @pixiv/three-vrm (MIT).
+
 ## On-device voice models (Android)
 
 The Android app bundles two model weight files in `android/models` (see the README there):

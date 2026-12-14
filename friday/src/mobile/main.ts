@@ -19,6 +19,9 @@ import fridayCore from '../../branding/friday-icon.png';
 // parse that large code at every start.
 import type { CharacterSystem } from '../character/core/CharacterSystem';
 import { evelynConfig } from '../character/config/characters/evelyn';
+import type { VrmAvatar } from '../character/vrm/VrmAvatar';
+/** FRIDAY's bundled 3D anime character (VRM, free to redistribute); the PMX character is used only if it is missing. */
+const VRM_MODEL_URL = '/assets/characters/vrm/friday.vrm';
 import { parseCharacterCommand } from '../../shared/character/commands';
 import { ConfirmMemory } from './confirmYes';
 import { VISION_NAMES, visionMessage } from './vision';
@@ -27,7 +30,7 @@ interface Bridge { consumeCheckin?(): boolean; setAssistant?(json: string): void
 declare global { interface Window { MyraaNative?: Bridge; MyraaEvents?: (event: any) => void; __mobileDiagnostics?: () => unknown; } }
 const bridge = window.MyraaNative;
 let state: any = bridge ? JSON.parse(bridge.getState()) : { history: [], model: 'gemini-3.5-flash', quality: 'low', language: 'hi-IN', keyConfigured: false };
-let system: CharacterSystem | null = null;
+let system: CharacterSystem | VrmAvatar | null = null;
 let generation = 0;
 let busy = false;
 let requestId = '';
@@ -634,7 +637,9 @@ function companionNow(): { state: string; emotion: string; level: number } | nul
   const s = liveSession?.getState();
   if (!s || s === 'disconnected') return null;
   const state = s === 'connecting' ? 'connecting' : Date.now() < companionErrorUntil ? 'error' : liveMic.muted ? 'muted' : s === 'speaking' ? 'speaking' : (thinkingNow || toolsRunning > 0) ? 'thinking' : 'listening';
-  const emotion = (emotions.emotion === 'happy' || emotions.emotion === 'excited') && emotions.ageMs < 30_000 ? 'happy' : '';
+  // 'happy' for a happy or excited tone (the picture companion shows it); the 3D companion also acts out the other tones.
+  const tone = emotions.ageMs < 30_000 ? AVATAR_EMOTION[emotions.emotion] : 'idle';
+  const emotion = emotions.ageMs < 30_000 && (emotions.emotion === 'happy' || emotions.emotion === 'excited') ? 'happy' : tone && tone !== 'idle' ? tone : '';
   const analyser = state === 'speaking' ? liveSession?.outputAnalyser : state === 'listening' ? liveSession?.inputAnalyser : null;
   let level = 0;
   if (analyser) { const data = companionData.subarray(0, Math.min(companionData.length, analyser.frequencyBinCount)); analyser.getByteFrequencyData(data); for (const v of data) level += v; level = Math.min(1, (level / (data.length * 255)) * 2.4); }
@@ -1163,11 +1168,39 @@ async function loadAvatar() {
   const mine = ++generation; system?.dispose(); system = null;
   el('avatar').querySelectorAll('canvas').forEach(c => c.remove());
   if (!el('avatar').querySelector('.friday-core')) showCore();
-  if (!(await hasModel())) return;
+  // Let the first screen paint before a 3D scene is built (that work used to delay every start).
   await new Promise(done => ('requestIdleCallback' in window ? (window as any).requestIdleCallback(done, { timeout: 1200 }) : setTimeout(done, 300)));
   if (mine !== generation) return;
-  const canvas = document.createElement('canvas'); canvas.style.cssText = 'position:absolute;inset:0;opacity:0;transition:opacity .4s';
-  el('avatar').appendChild(canvas);
+  const newCanvas = () => { const c = document.createElement('canvas'); c.style.cssText = 'position:absolute;inset:0;opacity:0;transition:opacity .4s'; el('avatar').appendChild(c); return c; };
+  /** The character fades in over the FRIDAY core, then the core goes. */
+  const reveal = (c: HTMLCanvasElement) => {
+    el('avatar-status').textContent = ''; c.style.opacity = '1'; document.querySelector('.gestures')?.removeAttribute('hidden');
+    setTimeout(() => { if (mine === generation) el('avatar').querySelector('.friday-core')?.remove(); }, 450);
+  };
+  let canvas = newCanvas();
+  // The VRM character first: it ships with the app and needs the least from the phone. Its code (three.js) is
+  // loaded here, not at start, so the WebView parses much less before the first screen.
+  try {
+    const { VrmAvatar } = await import('../character/vrm/VrmAvatar');
+    if (mine !== generation) { canvas.remove(); return; }
+    const vrm = new VrmAvatar({ canvas, modelUrl: VRM_MODEL_URL, maxPixelRatio: state.quality === 'low' ? 1.5 : state.quality === 'balanced' ? 2 : 2.5, targetFps: 30, hud: true });
+    system = vrm; const box = el('avatar').getBoundingClientRect(); vrm.resize(box.width, box.height);
+    await vrm.load(); if (mine !== generation) return;
+    if (fullBody) vrm.frameFullBody();
+    vrm.setEyeTracking(true); if (foreground && !document.hidden) vrm.start();
+    reveal(canvas);
+    // The VRM character stands; sitting needs the PMX character's seat props.
+    for (const id of ['sit', 'stand']) el(id).style.display = 'none';
+    setTimeout(() => { if (mine === generation) vrm.playBehaviour('wave'); }, 600);
+    return;
+  } catch (error) {
+    if (mine !== generation) return;
+    system?.dispose(); system = null;
+    if (!/404|Failed to fetch model/i.test(String(error))) console.warn('VRM avatar could not load', error);
+    canvas.remove(); canvas = newCanvas();
+  }
+  for (const id of ['sit', 'stand']) el(id).style.display = '';
+  if (!(await hasModel())) { canvas.remove(); return; }
   try {
     const [{ CharacterSystem }, { qualityProfile, withQuality }, { setCharacterRealism }] = await Promise.all([
       import('../character/core/CharacterSystem'), import('../character/core/quality'), import('../character/materials/AnimeMaterial')]);
@@ -1180,8 +1213,7 @@ async function loadAvatar() {
     setCharacterRealism(0.65); await instance.load(); if (mine !== generation) return;
     if (fullBody) instance.frameFullBody();
     instance.setEyeTracking(true); if (foreground && !document.hidden) instance.start();
-    // The character fades in over the core, then the core goes.
-    el('avatar-status').textContent = ''; canvas.style.opacity = '1'; document.querySelector('.gestures')?.removeAttribute('hidden'); setTimeout(() => { if (mine === generation) el('avatar').querySelector('.friday-core')?.remove(); }, 450);
+    reveal(canvas);
   } catch (error) {
     if (mine !== generation) return;
     canvas.remove();
