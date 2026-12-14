@@ -30,7 +30,7 @@
     "test:agent": "node --import tsx --test tests/core.test.ts tests/models.test.ts tests/agentLoop.test.ts tests/presence.test.ts tests/chatOpen.test.ts",
     "test:v2": "node --import tsx --test tests/v2-regressions.test.ts",
     "test:physics": "node --import tsx --test tests/secondaryMotion.test.ts tests/grants.test.ts tests/upperBodyPhysics.test.ts tests/framing.test.ts",
-    "test:companion": "node --import tsx --test tests/companion.test.ts",
+    "test:companion": "node --import tsx --test tests/companion.test.ts tests/vrmAvatar.test.ts",
     "test:locomotion": "node --import tsx --test tests/footContact.test.ts",
     "test:desktop-transport": "node --import tsx --test tests/desktopTransport.test.ts",
     "test": "npm run lint && npm run test:agent && npm run test:characters && npm run test:physics && npm run test:companion && npm run test:locomotion && npm run test:desktop-transport && npm run test:v2 && npm run test:cognition && npm run test:api-hub && npm run test:screen-vision && npm run test:real-browser && npm run test:mobile-actions && npm run test:activation && npm run test:python",
@@ -43,6 +43,7 @@
   },
   "dependencies": {
     "@google/genai": "^2.4.0",
+    "@pixiv/three-vrm": "^3.6.1",
     "dotenv": "^17.2.3",
     "express": "^4.21.2",
     "koffi": "^2.16.3",

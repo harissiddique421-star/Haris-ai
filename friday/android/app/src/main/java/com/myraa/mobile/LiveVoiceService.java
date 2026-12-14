@@ -24,7 +24,8 @@ public final class LiveVoiceService extends Service {
   private static volatile LiveVoiceService service;
   private WindowManager windows;
   private LinearLayout chip;
-  private CompanionView face;
+  /** The floating companion: the live 3D character (a WebView), or the picture one if the phone cannot run 3D. */
+  private View face;
   private TextView status,mic;
   private WindowManager.LayoutParams layout;
   @Override public IBinder onBind(Intent intent) { return null; }
@@ -98,7 +99,9 @@ public final class LiveVoiceService extends Service {
       float d=getResources().getDisplayMetrics().density;
       windows=getSystemService(WindowManager.class);
       chip=new LinearLayout(this);chip.setOrientation(LinearLayout.VERTICAL);chip.setGravity(Gravity.CENTER_HORIZONTAL);
-      face=new CompanionView(this);chip.addView(face);
+      face=Companion3D.create(this,this::usePictures);
+      if(face!=null)chip.addView(face,new LinearLayout.LayoutParams((int)(130*d),(int)(150*d)));
+      else{face=new CompanionView(this);chip.addView(face);}
       LinearLayout row=new LinearLayout(this);row.setGravity(Gravity.CENTER_VERTICAL);
       mic=pill("Mic",0xee1c2233,0xff38b6ff,d);mic.setOnClickListener(v->sendBroadcast(new Intent(TOGGLE_MIC).setPackage(getPackageName())));
       TextView stop=pill("\u25A0 Stop",0xeee5484d,0xffffffff,d);stop.setContentDescription("Stop FRIDAY Live");stop.setOnClickListener(v->end());
@@ -115,8 +118,18 @@ public final class LiveVoiceService extends Service {
       dragging(face,p);
       windows.addView(chip,layout);overlayVisible=true;self=this;
       chip.setVisibility(MainActivity.visible?View.GONE:View.VISIBLE);
+      if(MainActivity.visible&&face instanceof android.webkit.WebView)((android.webkit.WebView)face).onPause();
       refresh();
     } catch (RuntimeException e) {chip=null;face=null;overlayVisible=false;}
+  }
+  /** The 3D companion could not run on this phone: put the picture companion in its place (same size, same drag and tap). */
+  private void usePictures(){
+    if(chip==null||face==null||face instanceof CompanionView)return;
+    View old=face;int at=chip.indexOfChild(old);
+    CompanionView pictures=new CompanionView(this);
+    chip.removeView(old);chip.addView(pictures,Math.max(0,at));face=pictures;
+    if(old instanceof android.webkit.WebView)((android.webkit.WebView)old).destroy();
+    dragging(face,getSharedPreferences("friday.companion",MODE_PRIVATE));refresh();
   }
   private TextView pill(String text,int bg,int fg,float d){
     TextView v=new TextView(this);v.setText(text);v.setTextSize(12);v.setTextColor(fg);v.setGravity(Gravity.CENTER);
@@ -171,9 +184,11 @@ public final class LiveVoiceService extends Service {
   /** Hidden while FRIDAY's own screen is open (it shows the call there), back when the user leaves. */
   static void appVisible(boolean visible){
     LiveVoiceService s=self;
-    if(s!=null&&s.chip!=null)s.chip.post(()->{if(s.chip==null)return;s.chip.setVisibility(visible?View.GONE:View.VISIBLE);if(!visible&&s.face!=null)s.face.invalidate();});
+    if(s!=null&&s.chip!=null)s.chip.post(()->{if(s.chip==null)return;s.chip.setVisibility(visible?View.GONE:View.VISIBLE);
+      if(s.face instanceof android.webkit.WebView){android.webkit.WebView w=(android.webkit.WebView)s.face;if(visible)w.onPause();else w.onResume();}
+      else if(!visible&&s.face!=null)s.face.invalidate();});
   }
   private void end() { ControlLog.i("call service: stopped by Stop or by closing FRIDAY from recents"); running=false; service=null; ScreenCapture.stop(); sendBroadcast(new Intent(STOP).setPackage(getPackageName())); stopForeground(true); stopSelf(); }
   @Override public void onTaskRemoved(Intent root) { end(); }
-  @Override public void onDestroy() { if(service==this)service=null; ScreenCapture.stop(); if(chip!=null&&windows!=null){try{windows.removeView(chip);}catch(RuntimeException ignored){}}chip=null;face=null;if(self==this)self=null;companionState="connecting";companionEmotion="";companionLevel=0;overlayVisible=false;if(running)ControlLog.i("call service: stopped");running=false; super.onDestroy(); }
+  @Override public void onDestroy() { if(service==this)service=null; ScreenCapture.stop(); if(chip!=null&&windows!=null){try{windows.removeView(chip);}catch(RuntimeException ignored){}}if(face instanceof android.webkit.WebView)((android.webkit.WebView)face).destroy();chip=null;face=null;if(self==this)self=null;companionState="connecting";companionEmotion="";companionLevel=0;overlayVisible=false;if(running)ControlLog.i("call service: stopped");running=false; super.onDestroy(); }
 }
