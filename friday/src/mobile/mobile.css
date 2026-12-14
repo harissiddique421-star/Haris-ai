@@ -4,7 +4,10 @@
   --text:#e8f1ff;--muted:#8fa3c6;--blue:#2e9bff;--cyan:#38e1ff;--violet:#8a5cff;--green:#2ee58a;--red:#ff3b55;--amber:#ffc35a;
   font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--text);background:var(--bg);color-scheme:dark;font-synthesis:none}
 *{box-sizing:border-box}
-html,body{margin:0;background:radial-gradient(120% 70% at 50% 0%,#0f2a6b 0%,var(--bg) 55%) fixed,var(--bg)}
+html,body{margin:0;background:var(--bg)}
+/* The glow behind the page sits on its own fixed layer. A "background-attachment: fixed" gradient made Android's
+   WebView repaint the whole screen on every scroll frame, which is what made scrolling and the background stutter. */
+body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;background:radial-gradient(120% 70% at 50% 0%,#0f2a6b 0%,var(--bg) 55%);transform:translateZ(0)}
 button,input,textarea,select{font:inherit;color:inherit}
 button{cursor:pointer;border:1px solid var(--line);background:#0f1d40aa;border-radius:14px;padding:10px 14px;color:var(--text)}
 button:active{transform:scale(.97)}
@@ -18,19 +21,21 @@ svg .fill{fill:currentColor;stroke:none}
 .boot{position:fixed;inset:0;z-index:50;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;text-align:center;
   background:radial-gradient(90% 60% at 50% 35%,#123a8f 0%,#050a18 70%);transition:opacity .6s}
 .boot.done{opacity:0;pointer-events:none}
-.boot-ring{width:150px;height:150px;border-radius:50%;display:grid;place-items:center;border:2px solid var(--line-strong);
-  box-shadow:0 0 40px #2e9bff88,inset 0 0 30px #2e9bff55;animation:spin-glow 3s linear infinite}
+.boot-ring{position:relative;width:150px;height:150px;border-radius:50%;display:grid;place-items:center;border:2px solid var(--line-strong);
+  box-shadow:0 0 30px #2e9bff77,inset 0 0 24px #2e9bff44}
+/* The violet pulse fades a second glow in and out (opacity runs on the GPU) instead of animating the shadow itself, which repainted every frame. */
+.boot-ring::after{content:"";position:absolute;inset:-2px;border-radius:50%;pointer-events:none;box-shadow:0 0 55px #8a5cff99,inset 0 0 34px #38e1ff55;opacity:0;animation:glow-pulse 3s ease-in-out infinite;will-change:opacity}
 .boot-ring img{width:96px;height:96px;border-radius:50%;object-fit:cover}
 .boot h1{margin:18px 0 0;font-size:34px;letter-spacing:2px;font-weight:800;font-style:italic}
 .boot h1 em{color:var(--blue)}
 .boot-sub{margin:0;letter-spacing:3px;font-size:13px;color:#cfe0ff}
 .boot-tag{margin:6px 0 28px;font-size:12px;color:var(--muted)}
 .boot-bar{width:210px;height:8px;border-radius:8px;border:1px solid var(--line-strong);overflow:hidden}
-.boot-bar i{display:block;height:100%;width:10%;background:linear-gradient(90deg,var(--blue),var(--cyan));box-shadow:0 0 12px var(--cyan);animation:boot-fill 1.3s ease-out forwards}
+.boot-bar i{display:block;height:100%;width:100%;transform:scaleX(.1);transform-origin:left;background:linear-gradient(90deg,var(--blue),var(--cyan));box-shadow:0 0 12px var(--cyan);animation:boot-fill 1.3s ease-out forwards}
 .boot-status{font-size:11px;letter-spacing:2px;color:var(--cyan);margin:10px 0 0}
 .boot-version{font-size:11px;color:var(--muted);margin:2px 0 0}
-@keyframes boot-fill{to{width:100%}}
-@keyframes spin-glow{0%{box-shadow:0 0 30px #2e9bff77,inset 0 0 24px #2e9bff44}50%{box-shadow:0 0 55px #8a5cff99,inset 0 0 34px #38e1ff55}100%{box-shadow:0 0 30px #2e9bff77,inset 0 0 24px #2e9bff44}}
+@keyframes boot-fill{to{transform:scaleX(1)}}
+@keyframes glow-pulse{50%{opacity:1}}
 
 /* top bar */
 .topbar{display:flex;align-items:center;gap:10px;padding:16px 18px 6px}
@@ -208,7 +213,8 @@ dialog .primary+button{width:100%;margin-top:8px}
 .pattern-actions{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
 .pattern-actions button,.pattern-cancel{min-height:44px;padding:0 18px;border-radius:22px}
 @keyframes pattern-shake{0%,100%{transform:none}25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}
-body.app-locked #app,body.app-locked main,body.app-locked .bottom-nav{filter:blur(14px);pointer-events:none}
+/* Only the outer box is blurred: the page and the bottom bar are inside it, and blurring them again doubled the cost. */
+body.app-locked #app{filter:blur(14px);pointer-events:none}
 .wake-status{margin:6px 0 0}
 @media (prefers-reduced-motion:reduce){.pattern-msg[data-tone=error]{animation:none}}
 .memory-list li.memory-group{background:transparent;border:0;padding:6px 2px 0;font-size:12px;letter-spacing:.06em;text-transform:uppercase}
