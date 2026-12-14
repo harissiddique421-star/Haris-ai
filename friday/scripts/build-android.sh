@@ -10,7 +10,9 @@ for f in "$JAR" "$BT/aapt2" "$BT/d8" "$BT/zipalign" "$BT/apksigner"; do [ -e "$f
 VERSION=$(sed -n 's/.*android:versionName="\([^"]*\)".*/\1/p' android/app/src/main/AndroidManifest.xml)
 npx vite build --config vite.mobile.config.ts
 ASSETS=android/app/src/main/assets
-if [ -d assets/characters/evelyn ]; then mkdir -p "$ASSETS/characters"; cp -r assets/characters/evelyn "$ASSETS/characters/"; else echo "NOTE: character model not in source (licence forbids redistribution); APK has no 3D character." >&2; fi
+# FRIDAY's 3D anime character (VRM). Its licence allows redistribution, so it is always bundled. See characters/vrm/LICENSE.md.
+mkdir -p "$ASSETS/characters/vrm"; cp characters/vrm/friday.vrm "$ASSETS/characters/vrm/friday.vrm"
+if [ -d assets/characters/evelyn ]; then mkdir -p "$ASSETS/characters"; cp -r assets/characters/evelyn "$ASSETS/characters/"; else echo "NOTE: Evelyn (PMX) is not in source (its licence forbids redistribution); the APK uses the bundled VRM character." >&2; fi
 node --import tsx scripts/export-mobile-personality.ts
 # Per-phone activation: the owner's PUBLIC key goes into the APK (the private key never does).
 PUB=android/activation-public-key.txt

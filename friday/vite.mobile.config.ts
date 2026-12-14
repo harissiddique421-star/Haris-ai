@@ -53,5 +53,5 @@ export default defineConfig({
   resolve: { alias: { '@': path.resolve(__dirname, '.') } },
   plugins: [obfuscate()],
   build: { outDir: 'android/app/src/main/assets', emptyOutDir: true,
-    rollupOptions: { input: 'mobile.html' }, target: 'es2020', chunkSizeWarningLimit: 1600 },
+    rollupOptions: { input: { main: 'mobile.html', companion3d: 'companion3d.html' } }, target: 'es2020', chunkSizeWarningLimit: 1600 },
 });
