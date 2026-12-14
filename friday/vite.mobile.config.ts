@@ -19,6 +19,10 @@ function obfuscate(): Plugin {
       if (process.env.FRIDAY_NO_OBFUSCATE === '1') return;
       for (const file of Object.values(bundle)) {
         if (file.type !== 'chunk' || !file.fileName.endsWith('.js')) continue;
+        // Only FRIDAY's own app code (the main entry). The 3D chunks are three.js and the VRM library, open source
+        // and nothing to hide, and obfuscated they ran about 50 times slower: every frame of the 3D character took
+        // over 150 ms and loading her blocked the page for about 10 seconds, so the app froze at start.
+        if (!(file.isEntry && file.name === 'main')) continue;
         file.code = JavaScriptObfuscator.obfuscate(file.code, {
           compact: true,
           identifierNamesGenerator: 'mangled',

@@ -1183,7 +1183,7 @@ async function loadAvatar() {
   try {
     const { VrmAvatar } = await import('../character/vrm/VrmAvatar');
     if (mine !== generation) { canvas.remove(); return; }
-    const vrm = new VrmAvatar({ canvas, modelUrl: VRM_MODEL_URL, maxPixelRatio: state.quality === 'low' ? 1.5 : state.quality === 'balanced' ? 2 : 2.5, targetFps: 30, hud: true });
+    const vrm = new VrmAvatar({ canvas, modelUrl: VRM_MODEL_URL, maxPixelRatio: state.quality === 'low' ? 1.25 : state.quality === 'balanced' ? 1.5 : 2, targetFps: 30, hud: true });
     system = vrm; const box = el('avatar').getBoundingClientRect(); vrm.resize(box.width, box.height);
     await vrm.load(); if (mine !== generation) return;
     if (fullBody) vrm.frameFullBody();
