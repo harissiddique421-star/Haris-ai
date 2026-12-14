@@ -11,8 +11,10 @@ import android.view.View;
  * It only shows what the Live call reports: the state (connecting, listening, speaking, thinking,
  * muted, error), the tone (happy) and the real voice level from the audio analysers. On top of the
  * pictures it adds a soft breathing motion, blinking, a mouth that opens with FRIDAY's real voice,
- * sound waves that follow the microphone and a small voice visualizer. It redraws at about
- * 30 frames a second while something moves and 15 when calm, and stops when it is hidden.
+ * sound waves that follow the microphone and a small voice visualizer. While she talks, listens or
+ * thinks it redraws on every display frame (vsync) and about 30 times a second when calm, always on a
+ * frame boundary so the motion has no uneven gaps, and stops when it is hidden. Gradients are built
+ * once, not on every frame, so drawing allocates nothing and the garbage collector never stalls it.
  */
 final class CompanionView extends View {
   /** Size of the artwork (all mood pictures share it), in source pixels. */
@@ -24,9 +26,12 @@ final class CompanionView extends View {
   private final RectF r=new RectF();
   private final Rect src=new Rect();
   private final long born=SystemClock.uptimeMillis();
-  private long nextBlink=born+2500,blinkStart=-1,heardUntil;
+  private long nextBlink=born+2500,blinkStart=-1,heardUntil,lastFrame;
   private float shownLevel;
   private boolean attached;
+  /** Built once: the glow (blue and amber) at full strength, its brightness is set with the paint's alpha; and the two eyelids. */
+  private Shader glowBlue,glowAmber,lidLeft,lidRight;
+  private final Runnable nextFrame=this::invalidate;
 
   private static final int NEON=0xff38b6ff,SKIN=0xfffce0d2,LASH=0xff2a1c26,MOUTH=0xffd8604f,MOUTH_IN=0xff8e2f35;
   private static final int VIEW_W=136,VIEW_H=96,ART_X=4,ART_Y=2,ART_W=128;
@@ -43,7 +48,8 @@ final class CompanionView extends View {
   }
   @Override protected void onMeasure(int w,int h){setMeasuredDimension((int)(VIEW_W*d),(int)(VIEW_H*d));}
   @Override protected void onAttachedToWindow(){super.onAttachedToWindow();attached=true;invalidate();}
-  @Override protected void onDetachedFromWindow(){attached=false;super.onDetachedFromWindow();}
+  @Override protected void onDetachedFromWindow(){attached=false;removeCallbacks(nextFrame);super.onDetachedFromWindow();}
+  @Override protected void onWindowVisibilityChanged(int v){super.onWindowVisibilityChanged(v);if(v==VISIBLE){lastFrame=0;invalidate();}else removeCallbacks(nextFrame);}
 
   /** Source-pixel coordinates of the artwork to view pixels. */
   private float ax(float v){return ART_X*d+v*scale;}
@@ -52,12 +58,14 @@ final class CompanionView extends View {
 
   @Override protected void onDraw(Canvas c){
     long now=SystemClock.uptimeMillis();float t=(now-born)/1000f;
+    // Time since the last frame (capped after a pause), so the easing looks the same at 30, 60 or 120 frames a second.
+    float dt=lastFrame==0?0.016f:Math.min(0.1f,(now-lastFrame)/1000f);lastFrame=now;
     String state=LiveVoiceService.companionState;boolean happy="happy".equals(LiveVoiceService.companionEmotion);
     boolean speaking="speaking".equals(state),listening="listening".equals(state),muted="muted".equals(state),error="error".equals(state);
     boolean thinking="thinking".equals(state)||"connecting".equals(state);
-    // The level eases toward the real one so the mouth and bars move smoothly between updates.
+    // The level eases toward the real one (about 70 ms to catch up) so the mouth and bars glide between updates.
     float target=muted?0:Math.max(0,Math.min(1,LiveVoiceService.companionLevel));
-    shownLevel+=(target-shownLevel)*0.35f;float level=shownLevel;
+    shownLevel+=(target-shownLevel)*(1-(float)Math.exp(-dt/0.07f));float level=shownLevel;
     // While the microphone really hears the user she switches to her "listening" pose, held a moment so it does not flicker.
     if(listening&&target>0.12f)heardUntil=now+1200;
     String mood=error?"error":muted?"muted":thinking?"thinking":speaking?"speaking":listening&&now<heardUntil?"listening":happy?"happy":"idle";
@@ -65,8 +73,12 @@ final class CompanionView extends View {
 
     // Soft glow behind her; brighter while she listens or speaks. No panel.
     float glow=error?0.12f:muted?0.06f:0.14f+(listening||speaking?0.3f*level:0);
-    fill.setShader(new RadialGradient(ax(SRC_W/2),ay(SRC_H*0.55f),s(SRC_W*0.48f),new int[]{withAlpha(error?0xffffb02e:NEON,glow),0x0038b6ff},null,Shader.TileMode.CLAMP));
-    c.drawCircle(ax(SRC_W/2),ay(SRC_H*0.55f),s(SRC_W*0.48f),fill);fill.setShader(null);
+    if(glowBlue==null){
+      glowBlue=new RadialGradient(ax(SRC_W/2),ay(SRC_H*0.55f),s(SRC_W*0.48f),new int[]{NEON,0x0038b6ff},null,Shader.TileMode.CLAMP);
+      glowAmber=new RadialGradient(ax(SRC_W/2),ay(SRC_H*0.55f),s(SRC_W*0.48f),new int[]{0xffffb02e,0x00ffb02e},null,Shader.TileMode.CLAMP);
+    }
+    fill.setShader(error?glowAmber:glowBlue);fill.setAlpha(Math.round(Math.min(1,glow)*255));
+    c.drawCircle(ax(SRC_W/2),ay(SRC_H*0.55f),s(SRC_W*0.48f),fill);fill.setShader(null);fill.setAlpha(255);
 
     // Gentle breathing (and a small nod with her voice), scaled from the bottom so the controls below stay put.
     float breathe=1+0.012f*(float)Math.sin(t*2*Math.PI/3.6);
@@ -81,8 +93,10 @@ final class CompanionView extends View {
     if(speaking)bars(c,level,t);
 
     if(attached&&getVisibility()==VISIBLE&&getWindowVisibility()==VISIBLE){
-      boolean calm=!speaking&&!thinking&&level<0.03f&&blinkStart<0;
-      postInvalidateDelayed(calm?66:33);
+      // Moving: the next display frame. Calm: about 30 a second, still started on a display frame so the gaps stay even.
+      boolean calm=!speaking&&!thinking&&!listening&&level<0.03f&&blinkStart<0;
+      removeCallbacks(nextFrame);
+      if(calm)postOnAnimationDelayed(nextFrame,28);else postInvalidateOnAnimation();
     }
   }
   private static int indexOf(String mood){for(int i=0;i<MOODS.length;i++)if(MOODS[i].equals(mood))return i;return 0;}
@@ -94,11 +108,15 @@ final class CompanionView extends View {
     float p=(now-blinkStart)/170f;
     if(p>=1){blinkStart=-1;nextBlink=now+2400+(long)(Math.random()*3200);return;}
     float closed=1-Math.abs(1-2*p);if(closed<0.35f)return;
-    lid(c,200,154,22,20);lid(c,271.5f,162,23,20);
+    if(lidLeft==null){lidLeft=lidShader(200,154,22,20);lidRight=lidShader(271.5f,162,23,20);}
+    lid(c,lidLeft,200,154,22,20);lid(c,lidRight,271.5f,162,23,20);
   }
-  private void lid(Canvas c,float cx,float cy,float rx,float ry){
-    // Skin from the lid down to the blush under her eyes, so the closed eye blends into the artwork.
-    fill.setShader(new RadialGradient(ax(cx),ay(cy),s(Math.max(rx,ry)),new int[]{SKIN,SKIN,0xfff8cdbd,0x00f8cdbd},new float[]{0,0.55f,0.8f,1},Shader.TileMode.CLAMP));
+  /** Skin from the lid down to the blush under her eyes, so the closed eye blends into the artwork. */
+  private Shader lidShader(float cx,float cy,float rx,float ry){
+    return new RadialGradient(ax(cx),ay(cy),s(Math.max(rx,ry)),new int[]{SKIN,SKIN,0xfff8cdbd,0x00f8cdbd},new float[]{0,0.55f,0.8f,1},Shader.TileMode.CLAMP);
+  }
+  private void lid(Canvas c,Shader shade,float cx,float cy,float rx,float ry){
+    fill.setShader(shade);
     c.drawOval(ax(cx-rx),ay(cy-ry),ax(cx+rx),ay(cy+ry),fill);fill.setShader(null);
     stroke.setColor(LASH);stroke.setStrokeWidth(s(3.4f));
     r.set(ax(cx-rx+1),ay(cy-ry*0.2f),ax(cx+rx-1),ay(cy+ry*0.75f));c.drawArc(r,15,150,false,stroke);

@@ -277,6 +277,7 @@ export class MyraaAudioSession {
   /** Local voice activity: the user started (true) or stopped (false) speaking. */
   private onUserSpeech?: (speaking: boolean, verified?: boolean) => void;
   private onUserVoiceFrame?: (samples: Float32Array) => void;
+  private onMicFrame?: () => void;
   /**
    * Voice ID did not accept a voice: "unclear" (the owner with other voices on top) or "low" (close under the
    * threshold) ask the owner to repeat; "unknown" is someone else or too far from the owner's voice. score: the
@@ -344,6 +345,12 @@ export class MyraaAudioSession {
     onUserSpeech?: (speaking: boolean, verified?: boolean) => void;
     /** Each microphone frame while the user (the owner, with Voice ID) is speaking, for the voice tone. */
     onUserVoiceFrame?: (samples: Float32Array) => void;
+    /**
+     * Every microphone frame (about 20-60 a second) while a call is on. Audio callbacks keep running when the page is
+     * in the background, where Android's WebView slows timers to about one a second, so this is the steady clock for
+     * anything shown outside the page (the floating companion).
+     */
+    onMicFrame?: () => void;
     onVoiceUnclear?: (kind: "unclear" | "low" | "unknown", score: number) => void;
     /** Time from the user's last word to FRIDAY's voice; kind "action" when a phone action ran in between. */
     onReplyLatency?: (ms: number, kind: "voice" | "action") => void;
@@ -351,6 +358,7 @@ export class MyraaAudioSession {
   }) {
     this.onUserSpeech = handlers.onUserSpeech;
     this.onUserVoiceFrame = handlers.onUserVoiceFrame;
+    this.onMicFrame = handlers.onMicFrame;
     this.onReplyLatency = handlers.onReplyLatency;
     this.onVoiceUnclear = handlers.onVoiceUnclear;
     this.connection = handlers.connection;
@@ -775,6 +783,7 @@ export class MyraaAudioSession {
   private onMicrophoneFrame(channelData: Float32Array) {
     this.lastMicFrameAt = performance.now();
     if (this.currentState === "disconnected") return;
+    if (this.onMicFrame) { try { this.onMicFrame(); } catch { /* display only */ } }
     if (this.userSpeaking && this.onUserVoiceFrame) { try { this.onUserVoiceFrame(channelData); } catch { /* tone is optional */ } }
     if (this.gate) { this.onGatedFrame(this.gate, channelData); return; }
 

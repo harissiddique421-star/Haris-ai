@@ -640,15 +640,22 @@ function companionNow(): { state: string; emotion: string; level: number } | nul
   if (analyser) { const data = companionData.subarray(0, Math.min(companionData.length, analyser.frequencyBinCount)); analyser.getByteFrequencyData(data); for (const v of data) level += v; level = Math.min(1, (level / (data.length * 255)) * 2.4); }
   return { state, emotion, level };
 }
+let lastCompanionPush = 0;
 function pushCompanion() {
   if (!bridge?.companion) return;
+  lastCompanionPush = performance.now();
   const now = companionNow();
   if (!now) { stopCompanion(); return; }
   const key = `${now.state}|${now.emotion}|${now.level.toFixed(2)}`;
   if (key === lastCompanion) return;
   lastCompanion = key; bridge.companion(now.state, now.emotion, now.level);
 }
-/** About 8 updates a second while a call is live; nothing runs once it ends. */
+/**
+ * About 10 updates a second while a call is live; nothing runs once it ends. The timer covers the page on screen;
+ * in the background (where the overlay is shown) Android slows page timers to about one a second, which made the
+ * companion's mouth and waves jump, so microphone frames, which keep their pace there, drive it instead.
+ */
+function companionTick() { if (companionTimer && performance.now() - lastCompanionPush >= 95) pushCompanion(); }
 function startCompanion() { if (!companionTimer && bridge?.companion) companionTimer = setInterval(pushCompanion, 120); pushCompanion(); }
 function stopCompanion() { if (companionTimer) clearInterval(companionTimer); companionTimer = null; lastCompanion = ''; }
 function toggleMic() {
@@ -1470,6 +1477,7 @@ el('voice').onclick = () => {
   liveSession = new MyraaAudioSession({
     onUserSpeech: userSpeech,
     onUserVoiceFrame: frame => voiceTone.feed(frame),
+    onMicFrame: companionTick,
     onVoiceUnclear: voiceUnclear,
     // Plain answers and answers after a phone action are counted apart, so a slow action does not look like slow voice.
     onReplyLatency: (ms, kind) => { if (ms >= 0 && ms < 60_000) { const m = kind === 'action' ? 'live_action_reply' : 'live_reply'; metric(m); metric(m + '_ms', ms); } },
