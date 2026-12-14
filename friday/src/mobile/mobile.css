@@ -19,7 +19,7 @@ svg .fill{fill:currentColor;stroke:none}
 
 /* boot */
 .boot{position:fixed;inset:0;z-index:50;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;text-align:center;
-  background:radial-gradient(90% 60% at 50% 35%,#123a8f 0%,#050a18 70%);transition:opacity .6s}
+  background:radial-gradient(90% 60% at 50% 35%,#123a8f 0%,#050a18 70%);transition:opacity .4s}
 .boot.done{opacity:0;pointer-events:none}
 .boot-ring{position:relative;width:150px;height:150px;border-radius:50%;display:grid;place-items:center;border:2px solid var(--line-strong);
   box-shadow:0 0 30px #2e9bff77,inset 0 0 24px #2e9bff44}
@@ -31,7 +31,7 @@ svg .fill{fill:currentColor;stroke:none}
 .boot-sub{margin:0;letter-spacing:3px;font-size:13px;color:#cfe0ff}
 .boot-tag{margin:6px 0 28px;font-size:12px;color:var(--muted)}
 .boot-bar{width:210px;height:8px;border-radius:8px;border:1px solid var(--line-strong);overflow:hidden}
-.boot-bar i{display:block;height:100%;width:100%;transform:scaleX(.1);transform-origin:left;background:linear-gradient(90deg,var(--blue),var(--cyan));box-shadow:0 0 12px var(--cyan);animation:boot-fill 1.3s ease-out forwards}
+.boot-bar i{display:block;height:100%;width:100%;transform:scaleX(.1);transform-origin:left;background:linear-gradient(90deg,var(--blue),var(--cyan));box-shadow:0 0 12px var(--cyan);animation:boot-fill .5s ease-out forwards}
 .boot-status{font-size:11px;letter-spacing:2px;color:var(--cyan);margin:10px 0 0}
 .boot-version{font-size:11px;color:var(--muted);margin:2px 0 0}
 @keyframes boot-fill{to{transform:scaleX(1)}}

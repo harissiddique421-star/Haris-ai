@@ -15,13 +15,13 @@ import { ConversationContextManager, ConversationCooldownManager, ConversationIn
 import { drawPattern, patternMessage, closePattern } from './pattern';
 import fridayLogo from '../../branding/friday-icon-small.png';
 import fridayCore from '../../branding/friday-icon.png';
-import { CharacterSystem } from '../character/core/CharacterSystem';
+// The 3D character (three.js and its loaders) is loaded only when its model is in the app, so the WebView does not
+// parse that large code at every start.
+import type { CharacterSystem } from '../character/core/CharacterSystem';
 import { evelynConfig } from '../character/config/characters/evelyn';
-import { VrmAvatar } from '../character/vrm/VrmAvatar';
+import type { VrmAvatar } from '../character/vrm/VrmAvatar';
 /** FRIDAY's bundled 3D anime character (VRM, free to redistribute); the PMX character is used only if it is missing. */
 const VRM_MODEL_URL = '/assets/characters/vrm/friday.vrm';
-import { qualityProfile, withQuality } from '../character/core/quality';
-import { setCharacterRealism } from '../character/materials/AnimeMaterial';
 import { parseCharacterCommand } from '../../shared/character/commands';
 import { ConfirmMemory } from './confirmYes';
 import { VISION_NAMES, visionMessage } from './vision';
@@ -1154,18 +1154,41 @@ function settingsProgress(active: boolean, message: string) {
   el('settings-status').textContent = message;
   for (const control of document.querySelectorAll<HTMLInputElement | HTMLSelectElement | HTMLButtonElement>('#settings-panel input,#settings-panel select,#save,#check-connection')) control.disabled = active;
 }
+/** Whether the 3D character's model is in this build (APKs built without it show the FRIDAY core instead). */
+let modelPresent: Promise<boolean> | null = null;
+function hasModel(): Promise<boolean> {
+  return modelPresent ||= fetch(evelynConfig.modelUrl).then(r => { void r.body?.cancel().catch(() => {}); return r.ok; }, () => false);
+}
+/**
+ * Faster start: the FRIDAY core picture shows at once. The 3D character (a WebGL scene) is only built when its
+ * model is really in the app, and only after the first screen is up; before, every start built the whole 3D scene
+ * first and then found no model.
+ */
 async function loadAvatar() {
   const mine = ++generation; system?.dispose(); system = null;
-  el('avatar').replaceChildren(); let canvas = document.createElement('canvas'); el('avatar').appendChild(canvas);
-  el('avatar-status').textContent = 'Loading your character…';
-  // The VRM character first: it ships with the app and needs the least from the phone.
+  el('avatar').querySelectorAll('canvas').forEach(c => c.remove());
+  if (!el('avatar').querySelector('.friday-core')) showCore();
+  // Let the first screen paint before a 3D scene is built (that work used to delay every start).
+  await new Promise(done => ('requestIdleCallback' in window ? (window as any).requestIdleCallback(done, { timeout: 1200 }) : setTimeout(done, 300)));
+  if (mine !== generation) return;
+  const newCanvas = () => { const c = document.createElement('canvas'); c.style.cssText = 'position:absolute;inset:0;opacity:0;transition:opacity .4s'; el('avatar').appendChild(c); return c; };
+  /** The character fades in over the FRIDAY core, then the core goes. */
+  const reveal = (c: HTMLCanvasElement) => {
+    el('avatar-status').textContent = ''; c.style.opacity = '1'; document.querySelector('.gestures')?.removeAttribute('hidden');
+    setTimeout(() => { if (mine === generation) el('avatar').querySelector('.friday-core')?.remove(); }, 450);
+  };
+  let canvas = newCanvas();
+  // The VRM character first: it ships with the app and needs the least from the phone. Its code (three.js) is
+  // loaded here, not at start, so the WebView parses much less before the first screen.
   try {
+    const { VrmAvatar } = await import('../character/vrm/VrmAvatar');
+    if (mine !== generation) { canvas.remove(); return; }
     const vrm = new VrmAvatar({ canvas, modelUrl: VRM_MODEL_URL, maxPixelRatio: state.quality === 'low' ? 1.5 : state.quality === 'balanced' ? 2 : 2.5, targetFps: 30, hud: true });
     system = vrm; const box = el('avatar').getBoundingClientRect(); vrm.resize(box.width, box.height);
     await vrm.load(); if (mine !== generation) return;
     if (fullBody) vrm.frameFullBody();
     vrm.setEyeTracking(true); if (foreground && !document.hidden) vrm.start();
-    el('avatar-status').textContent = '';
+    reveal(canvas);
     // The VRM character stands; sitting needs the PMX character's seat props.
     for (const id of ['sit', 'stand']) el(id).style.display = 'none';
     setTimeout(() => { if (mine === generation) vrm.playBehaviour('wave'); }, 600);
@@ -1174,10 +1197,14 @@ async function loadAvatar() {
     if (mine !== generation) return;
     system?.dispose(); system = null;
     if (!/404|Failed to fetch model/i.test(String(error))) console.warn('VRM avatar could not load', error);
-    canvas.remove(); const fresh = document.createElement('canvas'); el('avatar').appendChild(fresh); canvas = fresh;
+    canvas.remove(); canvas = newCanvas();
   }
   for (const id of ['sit', 'stand']) el(id).style.display = '';
+  if (!(await hasModel())) { canvas.remove(); return; }
   try {
+    const [{ CharacterSystem }, { qualityProfile, withQuality }, { setCharacterRealism }] = await Promise.all([
+      import('../character/core/CharacterSystem'), import('../character/core/quality'), import('../character/materials/AnimeMaterial')]);
+    if (mine !== generation) { canvas.remove(); return; }
     const base = qualityProfile(state.quality);
     const quality = { ...base, maxPixelRatio: state.quality === 'low' ? 0.85 : state.quality === 'balanced' ? 1 : 1.5, maxTextureSize: state.quality === 'high' ? 2048 : state.quality === 'low' ? 512 : 1024, targetFps: 30, shadows: false, cloth: false, antialias: false };
     const instance = new CharacterSystem({ canvas, config: withQuality(evelynConfig, quality), quality,
@@ -1186,9 +1213,10 @@ async function loadAvatar() {
     setCharacterRealism(0.65); await instance.load(); if (mine !== generation) return;
     if (fullBody) instance.frameFullBody();
     instance.setEyeTracking(true); if (foreground && !document.hidden) instance.start();
-    el('avatar-status').textContent = '';
+    reveal(canvas);
   } catch (error) {
     if (mine !== generation) return;
+    canvas.remove();
     if (/404|Failed to fetch model/i.test(String(error))) { showCore(); return; }
     el('avatar-status').textContent = `Avatar could not load. ${String(error)}`;
   }
@@ -1860,11 +1888,12 @@ async function checkinTalk() {
   if (liveActive()) { listeningMinimized = false; showListening(true); return; }
   checkinStarting = true; el('voice').click(); checkinStarting = false;
 }
-if (bridge?.consumeWake?.()) setTimeout(() => void wakeUp(), 400); else if (takeOrder()) { /* the order starts the voice session */ } else if (bridge?.consumeCheckin?.()) setTimeout(() => void checkinTalk(), 400); else setTimeout(() => void appGate(), 1500);
+if (bridge?.consumeWake?.()) setTimeout(() => void wakeUp(), 400); else if (takeOrder()) { /* the order starts the voice session */ } else if (bridge?.consumeCheckin?.()) setTimeout(() => void checkinTalk(), 400); else setTimeout(() => void appGate(), 500);
 window.addEventListener('myraa:lifecycle', event => { if ((event as CustomEvent).detail?.active) { setTimeout(() => void appGate(), 300); takeOrder(); renderOrders(); } });
 renderHistory(); refreshSettings(); void loadAvatar();
 el('boot-version').textContent = 'v' + (state.version || '1.0');
 el('connection-pill').textContent = state.keyConfigured ? 'Ready' : 'Setup';
 (window as any).__fridayReady = true;
-setTimeout(() => el('boot').classList.add('done'), 1400); setTimeout(() => el('boot').remove(), 2100);
+// Short splash: the app is ready by now, so it no longer waits a fixed 1.4 seconds at every start.
+setTimeout(() => el('boot').classList.add('done'), 550); setTimeout(() => el('boot').remove(), 1000);
 if (!bridge) notice('Browser preview — native chat and voice run in the Android app.');
