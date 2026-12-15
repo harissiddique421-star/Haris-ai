@@ -25,3 +25,13 @@ test('every outfit has a model path', () => {
   assert.equal(OUTFITS.length, 6);
   for (const o of OUTFITS) assert.equal(outfitModelUrl(o.id), `/assets/characters/haris/${o.id}.glb`);
 });
+
+test('kurti, scripts and long voice transcripts', () => {
+  assert.equal(parseOutfitCommand('kurti wali dress pehno'), 'traditional');
+  assert.equal(parseOutfitCommand('Kurti wali larki lao'), 'traditional');
+  assert.equal(parseOutfitCommand('kurti'), 'traditional');
+  assert.equal(parseOutfitCommand('دیسی ڈریس پہنو'), 'traditional');
+  assert.equal(parseOutfitCommand('देसी ड्रेस पहनो'), 'traditional');
+  assert.equal(parseOutfitCommand('Haan theek hai, aaj mausam achha hai. Desi dress pehno.'), 'traditional');
+  assert.equal(parseOutfitCommand('Hoodie wali'), 'casual');
+});

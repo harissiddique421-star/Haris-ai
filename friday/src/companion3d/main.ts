@@ -9,6 +9,7 @@
  * It shows Haris AI in the outfit chosen in the app (same storage as the app's page), and falls back
  * to the VRM girl when that outfit's model is not in this build.
  */
+import '../character/haris/haris2d.css';
 import { companionFrame } from '../character/vrm/vrmPose';
 import { outfitById, outfitModelUrl } from '../../shared/character/outfits';
 
@@ -17,6 +18,22 @@ const bridge = (window as unknown as { FridayCompanion?: CompanionBridge }).Frid
 const canvas = document.getElementById('c') as HTMLCanvasElement;
 
 async function main() {
+  // Haris AI in 2D (her artwork): runs on every phone, no WebGL needed.
+  let chosen: string | null = null;
+  try { chosen = localStorage.getItem('friday.outfit'); } catch { /* default outfit */ }
+  try {
+    const { Haris2D } = await import('../character/haris/Haris2D');
+    canvas.style.display = 'none';
+    const haris = new Haris2D({ host: document.body, outfit: outfitById(chosen)?.id ?? 'casual', bust: true, hud: false, targetFps: 24 });
+    await haris.load();
+    let last2 = '';
+    setInterval(() => { const raw = bridge?.state() ?? 'listening||0'; if (raw !== last2) { last2 = raw; haris.setFrameInput(companionFrame(raw)); } }, 66);
+    const shown = () => { if (document.hidden) haris.stop(); else haris.start(); };
+    document.addEventListener('visibilitychange', shown); shown();
+    haris.playBehaviour('wave');
+    bridge?.ready();
+    return;
+  } catch (error) { console.warn('Haris 2D companion failed', error); canvas.style.display = ''; }
   const probe = document.createElement('canvas').getContext('webgl2') || document.createElement('canvas').getContext('webgl');
   if (!probe) throw new Error('WebGL is not available');
   let outfit = 'casual';
