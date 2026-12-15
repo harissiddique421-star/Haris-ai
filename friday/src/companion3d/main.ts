@@ -43,7 +43,7 @@ async function main() {
   try { outfit = outfitById(localStorage.getItem('friday.outfit'))?.id ?? 'casual'; } catch { /* default outfit */ }
   const harisUrl = outfitModelUrl(outfit as Parameters<typeof outfitModelUrl>[0]);
   const hasHaris = USE_PICTURE_HARIS && await fetch(harisUrl).then(r => { void r.body?.cancel().catch(() => {}); return r.ok; }, () => false);
-  const common = { canvas, transparent: true, bust: true, hud: false, maxPixelRatio: 2, targetFps: 24 };
+  const common = { canvas, transparent: true, bust: true, hud: false, maxPixelRatio: 1.25, targetFps: 20 };
   const avatar = hasHaris
     ? new (await import('../character/haris/GlbAvatar')).GlbAvatar({ ...common, modelUrl: harisUrl })
     : new (await import('../character/vrm/VrmAvatar')).VrmAvatar({ ...common, modelUrl: '/assets/characters/vrm/haris-kurti.vrm' });
