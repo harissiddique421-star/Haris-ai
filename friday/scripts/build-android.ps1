@@ -20,6 +20,9 @@ New-Item -ItemType Directory -Path (Join-Path $assetRoot 'characters') -Force | 
 # FRIDAY's 3D anime character (VRM). Its licence allows redistribution, so it is always bundled. See characters/vrm/LICENSE.md.
 New-Item -ItemType Directory -Path (Join-Path $assetRoot 'characters\vrm') -Force | Out-Null
 Copy-Item -LiteralPath (Join-Path $projectRoot 'characters\vrm\friday.vrm') -Destination (Join-Path $assetRoot 'characters\vrm\friday.vrm') -Force
+# Haris AI from the owner's artwork: one rigged 3D model per outfit (see characters/haris/README.md).
+New-Item -ItemType Directory -Path (Join-Path $assetRoot 'characters\haris') -Force | Out-Null
+Copy-Item -Path (Join-Path $projectRoot 'characters\haris\*.glb') -Destination (Join-Path $assetRoot 'characters\haris') -Force
 # This is a PRIVATE local test build. The model licence does not permit public redistribution.
 Copy-Item -LiteralPath (Join-Path $projectRoot 'assets\characters\evelyn') -Destination (Join-Path $assetRoot 'characters\evelyn') -Recurse
 & node.exe --import tsx scripts/export-mobile-personality.ts
