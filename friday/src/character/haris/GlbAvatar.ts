@@ -81,6 +81,17 @@ export class GlbAvatar {
   private eyeTracking = true;
   private pointer: { x: number; y: number; at: number } | null = null;
   private turn = 0;
+  /** Her own inner life while nothing else is going on: a mood of her own, where she looks, a stretch now and then. */
+  private selfMood = 'idle';
+  private selfMoodUntil = 0;
+  private nextSelfMood = 6;
+  private glance = 0;
+  private glanceTarget = 0;
+  private glanceUp = 0;
+  private glanceUpTarget = 0;
+  private nextGlance = 3;
+  private stretchAt = -100;
+  private nextStretch = 40;
   private readonly audioData = new Uint8Array(128);
   private readonly camPos = new THREE.Vector3();
   private readonly camLook = new THREE.Vector3();
@@ -186,7 +197,7 @@ export class GlbAvatar {
   stand(): void { /* she stands in her artwork pose */ }
 
   get diagnostics(): Record<string, unknown> {
-    return { kind: 'glb', loaded: !!this.model, frames: this.frames, framing: this.framing, bones: Object.keys(this.bones), gestures: this.gestures.map(g => g.name) };
+    return { kind: 'glb', loaded: !!this.model, selfMood: this.selfMood, frames: this.frames, framing: this.framing, bones: Object.keys(this.bones), gestures: this.gestures.map(g => g.name) };
   }
 
   /** Advance by `delta` seconds without the render loop (tests and still renders). */
@@ -205,7 +216,28 @@ export class GlbAvatar {
     const input = this.input;
     const activity: Activity = (['idle', 'thinking', 'talking', 'listening'] as const).includes(input.activity) ? input.activity : 'idle';
     const ease = (rate: number) => 1 - Math.exp(-delta * rate);
-    const mood = moodFor(activity === 'thinking' && (!input.emotion || input.emotion === 'idle') ? 'thinking' : input.emotion);
+    // Her own life: when the app gives no mood and she is idle, she picks small moods of her own,
+    // looks around now and then, and sometimes stretches.
+    const quiet = activity === 'idle' && (!input.emotion || input.emotion === 'idle' || input.emotion === 'neutral');
+    if (quiet && t > this.nextSelfMood) {
+      const pool = ['happy', 'curious', 'playful', 'embarrassed', 'thinking', 'idle', 'idle', 'proud'];
+      this.selfMood = pool[Math.floor(Math.random() * pool.length)];
+      this.selfMoodUntil = t + 4 + Math.random() * 5;
+      this.nextSelfMood = this.selfMoodUntil + 5 + Math.random() * 9;
+      const g = moodFor(this.selfMood).gesture; if (g && this.gestures.length === 0) this.playBehaviour(g);
+    }
+    if (!quiet || t > this.selfMoodUntil) this.selfMood = 'idle';
+    if (t > this.nextGlance) {
+      const r = Math.random();
+      this.glanceTarget = quiet ? (r < 0.35 ? 0 : (Math.random() * 2 - 1) * 0.45) : (Math.random() * 2 - 1) * 0.12;
+      this.glanceUpTarget = quiet && Math.random() < 0.3 ? (Math.random() * 2 - 1) * 0.12 : 0;
+      this.nextGlance = t + 2.5 + Math.random() * 4;
+    }
+    this.glance += (this.glanceTarget - this.glance) * ease(2.2);
+    this.glanceUp += (this.glanceUpTarget - this.glanceUp) * ease(2.2);
+    if (quiet && t > this.nextStretch && this.gestures.length === 0) { this.stretchAt = t; this.nextStretch = t + 45 + Math.random() * 40; }
+    const emotion = quiet ? this.selfMood : input.emotion;
+    const mood = moodFor(activity === 'thinking' && (!emotion || emotion === 'idle') ? 'thinking' : emotion);
     this.tilt += (mood.tilt - this.tilt) * ease(3);
     this.lookUp += ((mood.lookUp || activity === 'thinking' ? 1 : 0) - this.lookUp) * ease(2.5);
     this.voice += ((activity === 'talking' ? this.level(input.outputAnalyser, input.level ?? 0) : 0) - this.voice) * ease(8);
@@ -220,8 +252,8 @@ export class GlbAvatar {
     // Always-on life: breathing, a slow sway from the feet, small head drift.
     const breathe = Math.sin(t * Math.PI * 2 / 3.8), sway = Math.sin(t * Math.PI * 2 / 7.3);
     const pose: Record<BoneName, Euler3> = {
-      root: [0, 0.03 * Math.sin(t * 0.21), 0.012 * sway],
-      hips: [0, 0.02 * sway, -0.01 * sway],
+      root: [0, 0.035 * Math.sin(t * 0.21), 0.016 * sway],
+      hips: [0, 0.025 * sway, -0.014 * sway],
       spine: [0.012 * breathe, 0.015 * sway, 0.008 * sway],
       chest: [0.02 * breathe, 0, 0],
       neck: [0, 0.03 * Math.sin(t * 0.37), 0],
@@ -233,6 +265,11 @@ export class GlbAvatar {
       pose.chest[1] += 0.03 * this.voice * Math.sin(t * 2.3);
     }
     if (activity === 'listening') { pose.spine[0] += 0.04; pose.head[0] += 0.07 * this.heard * Math.max(0, Math.sin(t * 6)); }
+    // Looking around on her own, and a slow stretch (lean back, head up) now and then.
+    pose.head[1] += this.glance * 0.65; pose.neck[1] += this.glance * 0.35; pose.chest[1] += this.glance * 0.12;
+    pose.head[0] += this.glanceUp;
+    const st = envelope(t - this.stretchAt, 3.2, 0.9, 1.1);
+    if (st > 0) { pose.spine[0] -= 0.08 * st; pose.chest[0] -= 0.06 * st; pose.head[0] -= 0.12 * st; pose.root[2] += 0.02 * st; }
     // She turns her head toward the user's finger for a moment.
     const want = this.eyeTracking && this.pointer && t - this.pointer.at < 3 ? this.pointer.x * 0.35 : 0;
     this.turn += (want - this.turn) * ease(4);
@@ -265,7 +302,7 @@ export class GlbAvatar {
     const fovY = THREE.MathUtils.degToRad(this.camera.fov);
     let lookY: number, span: number;
     if (this.framing === 'full') { lookY = top / 2 - 0.1; span = top + 0.36; }
-    else if (this.framing === 'bust') { lookY = headY - 0.08; span = 0.72; }
+    else if (this.framing === 'bust') { lookY = headY - 0.12; span = 0.82; }
     else { lookY = (top + hipsY) / 2 + 0.02; span = top - hipsY + 0.3; }
     const needH = span / (2 * Math.tan(fovY / 2));
     const needW = (this.framing === 'full' ? 0.95 : this.framing === 'bust' ? span * 0.8 : 1.0) / (2 * Math.tan(fovY / 2) * this.camera.aspect);
