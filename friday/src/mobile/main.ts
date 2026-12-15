@@ -20,9 +20,11 @@ import fridayCore from '../../branding/friday-icon.png';
 import type { CharacterSystem } from '../character/core/CharacterSystem';
 import { evelynConfig } from '../character/config/characters/evelyn';
 import type { VrmAvatar } from '../character/vrm/VrmAvatar';
+import type { GlbAvatar } from '../character/haris/GlbAvatar';
 /** FRIDAY's bundled 3D anime character (VRM, free to redistribute); the PMX character is used only if it is missing. */
 const VRM_MODEL_URL = '/assets/characters/vrm/friday.vrm';
 import { parseCharacterCommand } from '../../shared/character/commands';
+import { outfitById, outfitModelUrl, parseOutfitCommand, type OutfitId } from '../../shared/character/outfits';
 import { ConfirmMemory } from './confirmYes';
 import { VISION_NAMES, visionMessage } from './vision';
 
@@ -30,7 +32,25 @@ interface Bridge { consumeCheckin?(): boolean; setAssistant?(json: string): void
 declare global { interface Window { MyraaNative?: Bridge; MyraaEvents?: (event: any) => void; __mobileDiagnostics?: () => unknown; } }
 const bridge = window.MyraaNative;
 let state: any = bridge ? JSON.parse(bridge.getState()) : { history: [], model: 'gemini-3.5-flash', quality: 'low', language: 'hi-IN', keyConfigured: false };
-let system: CharacterSystem | VrmAvatar | null = null;
+let system: CharacterSystem | VrmAvatar | GlbAvatar | null = null;
+const OUTFIT_KEY = 'friday.outfit';
+/** Haris AI's chosen outfit (one 3D model each); kept on the device. */
+function currentOutfit(): OutfitId { try { return outfitById(localStorage.getItem(OUTFIT_KEY))?.id ?? 'casual'; } catch { return 'casual'; } }
+/** Outfits whose model is in this build (checked once each). */
+const outfitPresent = new Map<OutfitId, Promise<boolean>>();
+function hasOutfit(id: OutfitId): Promise<boolean> {
+  let p = outfitPresent.get(id);
+  if (!p) { p = fetch(outfitModelUrl(id)).then(r => { void r.body?.cancel().catch(() => {}); return r.ok; }, () => false); outfitPresent.set(id, p); }
+  return p;
+}
+/** Change her clothes (by voice or text). Returns what to tell the user. */
+async function switchOutfit(id: OutfitId): Promise<string> {
+  const outfit = outfitById(id)!;
+  if (!(await hasOutfit(id))) return `${outfit.label} abhi tayyar nahi hai. Jaise hi ban jayega, main pehen lungi.`;
+  try { localStorage.setItem(OUTFIT_KEY, id); } catch { /* this session only */ }
+  void loadAvatar();
+  return `Theek hai, ${outfit.label} pehen rahi hoon.`;
+}
 let generation = 0;
 let busy = false;
 let requestId = '';
@@ -384,7 +404,7 @@ function liveTranscription(role: 'user' | 'model', text: string) {
   if (role === 'user') { unansweredWords = (unansweredWords + text).slice(-600); } else unansweredWords = '';
   if (role === 'user') { orchestrator.userSpoke(); userSpokeThisCall = true; spokeSinceCheckin = true; heardUserSinceReply = true; checkinPending = false; }
   // A finished user sentence (FRIDAY starts answering) sets the tone for the reply.
-  if (role === 'model' && liveCaption?.role === 'user') { lastUserCaption = liveCaption.body.textContent || ''; emotions.fromUser(lastUserCaption, lastToneCue); lastToneCue = null; topics.heard(lastUserCaption); phoneYes(lastUserCaption); }
+  if (role === 'model' && liveCaption?.role === 'user') { lastUserCaption = liveCaption.body.textContent || ''; emotions.fromUser(lastUserCaption, lastToneCue); lastToneCue = null; topics.heard(lastUserCaption); phoneYes(lastUserCaption); const wear = parseOutfitCommand(lastUserCaption); if (wear) void switchOutfit(wear).then(notice); }
   if (!liveCaption || liveCaption.role !== role) {
     append(role, ''); liveCaption = { role, body: el('messages').lastElementChild!.querySelector('p')! };
   }
@@ -1178,7 +1198,29 @@ async function loadAvatar() {
     setTimeout(() => { if (mine === generation) el('avatar').querySelector('.friday-core')?.remove(); }, 450);
   };
   let canvas = newCanvas();
-  // The VRM character first: it ships with the app and needs the least from the phone. Its code (three.js) is
+  // Haris AI from the owner's artwork first: the chosen outfit's 3D model.
+  const outfit = currentOutfit();
+  if (await hasOutfit(outfit)) {
+    try {
+      const { GlbAvatar } = await import('../character/haris/GlbAvatar');
+      if (mine !== generation) { canvas.remove(); return; }
+      const glb = new GlbAvatar({ canvas, modelUrl: outfitModelUrl(outfit), maxPixelRatio: state.quality === 'low' ? 1.25 : state.quality === 'balanced' ? 1.5 : 2, targetFps: 30, hud: true });
+      system = glb; const box = el('avatar').getBoundingClientRect(); glb.resize(box.width, box.height);
+      await glb.load(); if (mine !== generation) return;
+      if (fullBody) glb.frameFullBody();
+      glb.setEyeTracking(true); if (foreground && !document.hidden) glb.start();
+      reveal(canvas);
+      for (const id of ['sit', 'stand']) el(id).style.display = 'none';
+      setTimeout(() => { if (mine === generation) glb.playBehaviour('wave'); }, 600);
+      return;
+    } catch (error) {
+      if (mine !== generation) return;
+      system?.dispose(); system = null;
+      console.warn('Haris AI model could not load', error);
+      canvas.remove(); canvas = newCanvas();
+    }
+  }
+  // The VRM character next: it ships with the app and needs the least from the phone. Its code (three.js) is
   // loaded here, not at start, so the WebView parses much less before the first screen.
   try {
     const { VrmAvatar } = await import('../character/vrm/VrmAvatar');
@@ -1238,6 +1280,7 @@ window.MyraaEvents = event => {
     }
     if (event.kind === 'error') { if (healAgentEar(String(event.text || ''))) return; notice(String(event.text || 'The microphone stopped.')); const a = agentSession; agentSession = null; a.stop(); return; }
     if (event.kind === 'ready' && earHealPending) { earHealPending = false; health('agent_ear', 'ear_stopped', 'restart_ear', 'ok', 'listener ready again'); }
+    if (event.kind === 'speech') { const wear = parseOutfitCommand(String(event.text || '')); if (wear) void switchOutfit(wear).then(notice); }
     agentSession.heard(String(event.kind), String(event.text || '')); return;
   }
   if (event.type === 'speech' && !event.active) speechWaiter?.();
@@ -1408,6 +1451,8 @@ function send() {
   if ((agentSession?.active() || (liveSession && liveSession.getState() !== 'disconnected')) && phoneYes(text)) { orchestrator.userSpoke(); input.value = ''; append('user', text); return; }
   if (agentSession?.active()) { orchestrator.userSpoke(); agentSession.sendText(text); input.value = ''; append('user', text); return; }
   if (liveSession && liveSession.getState() !== 'disconnected') { orchestrator.userSpoke(); userSpokeThisCall = true; spokeSinceCheckin = true; heardUserSinceReply = true; checkinPending = false; liveSession.sendText(text); input.value = ''; append('user', text); return; }
+  const outfitAsk = parseOutfitCommand(text);
+  if (outfitAsk) { input.value = ''; append('user', text); void switchOutfit(outfitAsk).then(reply => { append('model', reply); notice(reply); }); return; }
   const command = parseCharacterCommand(text);
   if (command) {
     input.value = ''; append('user', text);

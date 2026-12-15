@@ -5,9 +5,12 @@
  * ("state|emotion|level"); this page turns them into the VRM character's activity, mood and lip
  * sync. It draws only while visible, at 24 frames a second, and tells the phone if it cannot run so
  * the picture companion takes over.
+ *
+ * It shows Haris AI in the outfit chosen in the app (same storage as the app's page), and falls back
+ * to the VRM girl when that outfit's model is not in this build.
  */
-import { VrmAvatar } from '../character/vrm/VrmAvatar';
 import { companionFrame } from '../character/vrm/vrmPose';
+import { outfitById, outfitModelUrl } from '../../shared/character/outfits';
 
 interface CompanionBridge { state(): string; ready(): void; failed(why: string): void }
 const bridge = (window as unknown as { FridayCompanion?: CompanionBridge }).FridayCompanion;
@@ -16,7 +19,14 @@ const canvas = document.getElementById('c') as HTMLCanvasElement;
 async function main() {
   const probe = document.createElement('canvas').getContext('webgl2') || document.createElement('canvas').getContext('webgl');
   if (!probe) throw new Error('WebGL is not available');
-  const avatar = new VrmAvatar({ canvas, modelUrl: '/assets/characters/vrm/friday.vrm', transparent: true, bust: true, hud: false, maxPixelRatio: 2, targetFps: 24 });
+  let outfit = 'casual';
+  try { outfit = outfitById(localStorage.getItem('friday.outfit'))?.id ?? 'casual'; } catch { /* default outfit */ }
+  const harisUrl = outfitModelUrl(outfit as Parameters<typeof outfitModelUrl>[0]);
+  const hasHaris = await fetch(harisUrl).then(r => { void r.body?.cancel().catch(() => {}); return r.ok; }, () => false);
+  const common = { canvas, transparent: true, bust: true, hud: false, maxPixelRatio: 2, targetFps: 24 };
+  const avatar = hasHaris
+    ? new (await import('../character/haris/GlbAvatar')).GlbAvatar({ ...common, modelUrl: harisUrl })
+    : new (await import('../character/vrm/VrmAvatar')).VrmAvatar({ ...common, modelUrl: '/assets/characters/vrm/friday.vrm' });
   const fit = () => avatar.resize(canvas.clientWidth || window.innerWidth, canvas.clientHeight || window.innerHeight);
   fit(); window.addEventListener('resize', fit);
   await avatar.load();
