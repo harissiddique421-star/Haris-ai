@@ -23,3 +23,8 @@ To use a different character, replace `friday.vrm` with any VRM 0.x or 1.0 model
 allows redistribution (for example from VRoid Studio). The app reads the standard humanoid bones
 and expression presets (happy, sad, surprised, relaxed, angry, blink, aa/ih/ou/ee/oh), so no code
 change is needed.
+
+`haris-kurti.vrm` is the same model with only its textures repainted for Haris (purple kurti with
+silver embroidery, long sleeves, churidar pants, purple shoes, near-black hair, violet eyes) and
+the clothing and hair shade colours adjusted. Modification and redistribution are allowed by the
+licence above.
