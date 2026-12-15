@@ -164,6 +164,7 @@ dialog::backdrop{background:#000a}
 .menu{border:1px solid var(--line);border-radius:20px;overflow:hidden;background:var(--panel)}
 .menu button{display:block;width:100%;text-align:left;border:0;border-radius:0;background:transparent;padding:16px 18px;border-bottom:1px solid #2f6bff22}
 .menu button:last-child{border-bottom:0}
+.menu button:disabled{opacity:.45}
 .menu b{display:block;font-size:17px}
 .menu small,.card small,.perm small{display:block;color:var(--muted);font-size:13px;margin-top:3px;line-height:1.4}
 .card{border:1px solid var(--line);border-radius:20px;background:var(--panel);padding:16px;margin:12px 0}
@@ -251,3 +252,17 @@ body.app-locked #app{filter:blur(14px);pointer-events:none}
 
 .cc-list .cc-row{margin:4px 0;font-size:.9em}
 .cc-row.cc-ok span{color:#3fb950}.cc-row.cc-warn span{color:#d29922}.cc-row.cc-off span{color:#8b949e}
+/* Haris AI in 2D (src/character/haris/Haris2D.ts): her artwork, a violet aura and a floor ring. */
+.haris2d{position:absolute;inset:0;overflow:hidden;pointer-events:none}
+.haris2d-aura{position:absolute;left:10%;top:8%;width:80%;height:84%;border-radius:50%;background:radial-gradient(closest-side,rgba(143,107,255,.42),rgba(90,61,255,.16) 55%,transparent 100%);will-change:transform,opacity}
+.haris2d-ring{position:absolute;left:50%;bottom:2.5%;width:58%;height:7%;border-radius:50%;border:2px solid rgba(160,130,255,.75);box-shadow:0 0 18px rgba(143,107,255,.55),inset 0 0 14px rgba(56,182,255,.35);transform-origin:50% 50%}
+.haris2d-figure{position:absolute;left:0;right:0;bottom:5%;height:90%;transform-origin:50% 100%;transition:opacity .22s;will-change:transform}
+.haris2d-art{position:absolute;bottom:0;left:50%;height:100%;transform:translateX(calc(-1 * var(--head-x, 50%)))}
+.haris2d-art img{height:100%;width:auto;max-width:none;display:block;filter:drop-shadow(0 0 10px rgba(143,107,255,.5))}
+.haris2d-rig{position:absolute;left:-8%;top:-3%;width:116%;height:106%;display:none}
+.haris2d[data-rigged="1"] .haris2d-rig{display:block}
+.haris2d[data-rigged="1"] .haris2d-art img{visibility:hidden}
+.haris2d-face{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.haris2d[data-framing=bust] .haris2d-figure{height:240%;bottom:auto;top:-3%;transform-origin:50% 30%}
+.haris2d[data-framing=bust] .haris2d-art{top:0;bottom:auto}
+.haris2d[data-framing=bust] .haris2d-ring{display:none}

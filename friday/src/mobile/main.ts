@@ -21,10 +21,11 @@ import type { CharacterSystem } from '../character/core/CharacterSystem';
 import { evelynConfig } from '../character/config/characters/evelyn';
 import type { VrmAvatar } from '../character/vrm/VrmAvatar';
 import type { GlbAvatar } from '../character/haris/GlbAvatar';
+import type { Haris2D } from '../character/haris/Haris2D';
 /** FRIDAY's bundled 3D anime character (VRM, free to redistribute); the PMX character is used only if it is missing. */
 const VRM_MODEL_URL = '/assets/characters/vrm/friday.vrm';
 import { parseCharacterCommand } from '../../shared/character/commands';
-import { outfitById, outfitModelUrl, parseOutfitCommand, type OutfitId } from '../../shared/character/outfits';
+import { OUTFITS, outfitById, outfitModelUrl, parseOutfitCommand, type OutfitId } from '../../shared/character/outfits';
 import { ConfirmMemory } from './confirmYes';
 import { VISION_NAMES, visionMessage } from './vision';
 
@@ -32,7 +33,7 @@ interface Bridge { consumeCheckin?(): boolean; setAssistant?(json: string): void
 declare global { interface Window { MyraaNative?: Bridge; MyraaEvents?: (event: any) => void; __mobileDiagnostics?: () => unknown; } }
 const bridge = window.MyraaNative;
 let state: any = bridge ? JSON.parse(bridge.getState()) : { history: [], model: 'gemini-3.5-flash', quality: 'low', language: 'hi-IN', keyConfigured: false };
-let system: CharacterSystem | VrmAvatar | GlbAvatar | null = null;
+let system: CharacterSystem | VrmAvatar | GlbAvatar | Haris2D | null = null;
 const OUTFIT_KEY = 'friday.outfit';
 /** Haris AI's chosen outfit (one 3D model each); kept on the device. */
 function currentOutfit(): OutfitId { try { return outfitById(localStorage.getItem(OUTFIT_KEY))?.id ?? 'casual'; } catch { return 'casual'; } }
@@ -46,9 +47,8 @@ function hasOutfit(id: OutfitId): Promise<boolean> {
 /** Change her clothes (by voice or text). Returns what to tell the user. */
 async function switchOutfit(id: OutfitId): Promise<string> {
   const outfit = outfitById(id)!;
-  if (!(await hasOutfit(id))) return `${outfit.label} abhi tayyar nahi hai. Jaise hi ban jayega, main pehen lungi.`;
   try { localStorage.setItem(OUTFIT_KEY, id); } catch { /* this session only */ }
-  void loadAvatar();
+  if (system && 'setOutfit' in system) system.setOutfit(id); else void loadAvatar();
   return `Theek hai, ${outfit.label} pehen rahi hoon.`;
 }
 let generation = 0;
@@ -464,9 +464,13 @@ app.innerHTML = `
   <dialog id="settings-panel" class="settings"><div class="settings-top"><button id="settings-back" class="icon-button" aria-label="Back">←</button><h2 id="settings-title">Settings</h2><form method="dialog"><button class="icon-button" aria-label="Close settings">×</button></form></div>
     <div class="settings-page" data-page="menu">
       <p class="group">ACCOUNT</p><div class="menu"><button data-go="personal"><b>Personal</b><small>Your name, Gemini key, models, language</small></button></div>
-      <p class="group">ASSISTANT</p><div class="menu"><button data-go="assistant"><b>FRIDAY</b><small>Persona and voice</small></button><button data-go="memory"><b>Memory</b><small>What FRIDAY remembers about you</small></button><button data-go="selfdev"><b>FRIDAY Evolution</b><small>Health, self-healing, error history, improvement ideas and approvals</small></button></div>
+      <p class="group">ASSISTANT</p><div class="menu"><button data-go="assistant"><b>FRIDAY</b><small>Persona and voice</small></button><button data-go="outfit"><b>Haris ka libas</b><small>Dress badlo: casual, desi kurti aur baqi</small></button><button data-go="memory"><b>Memory</b><small>What FRIDAY remembers about you</small></button><button data-go="selfdev"><b>FRIDAY Evolution</b><small>Health, self-healing, error history, improvement ideas and approvals</small></button></div>
       <p class="group">SAFETY AND ACCESS</p><div class="menu"><button data-go="permissions"><b>Permissions</b><small>Grant the access FRIDAY's features need</small></button><button data-go="security"><b>Security</b><small>FRIDAY Pattern, fingerprint or phone lock</small></button><button data-go="protect"><b>Phone protection</b><small>Find my lost phone by SMS, spam / fraud call warning</small></button></div>
       <p class="group">SYSTEM</p><div class="menu"><button data-go="command"><b>Command Center</b><small>Health of every part, module switches, recent activity</small></button><button data-go="advanced"><b>Advanced</b><small>Graphics, read aloud, history, diagnostics</small></button></div>
+    </div>
+    <div class="settings-page" data-page="outfit" hidden>
+      <p class="muted">Haris kaun si dress pehne? Aap bol kar bhi badal sakte hain, jaise "desi dress pehno".</p>
+      <div id="outfit-list" class="menu"></div>
     </div>
     <div class="settings-page" data-page="personal" hidden>
       <label>Your name<input id="user-name" autocomplete="off" maxlength="40" placeholder="What should FRIDAY call you?"></label>
@@ -1198,8 +1202,28 @@ async function loadAvatar() {
     setTimeout(() => { if (mine === generation) el('avatar').querySelector('.friday-core')?.remove(); }, 450);
   };
   let canvas = newCanvas();
-  // Haris AI from the owner's artwork first: the chosen outfit's 3D model.
+  // Haris AI in 2D first: the owner's own artwork of her, in the chosen outfit (every phone can run it).
   const outfit = currentOutfit();
+  try {
+    const { Haris2D } = await import('../character/haris/Haris2D');
+    if (mine !== generation) { canvas.remove(); return; }
+    canvas.remove();
+    const haris = new Haris2D({ host: el('avatar'), outfit, hud: true });
+    system = haris; await haris.load(); if (mine !== generation) { haris.dispose(); return; }
+    if (fullBody) haris.frameFullBody();
+    if (foreground && !document.hidden) haris.start();
+    el('avatar-status').textContent = ''; document.querySelector('.gestures')?.removeAttribute('hidden');
+    el('avatar').querySelector('.friday-core')?.remove();
+    for (const id of ['sit', 'stand']) el(id).style.display = 'none';
+    setTimeout(() => { if (mine === generation) haris.playBehaviour('wave'); }, 500);
+    return;
+  } catch (error) {
+    if (mine !== generation) return;
+    system?.dispose(); system = null;
+    console.warn('Haris AI 2D could not load', error);
+    canvas = newCanvas();
+  }
+  // The 3D model of the chosen outfit next (if this build has one).
   if (await hasOutfit(outfit)) {
     try {
       const { GlbAvatar } = await import('../character/haris/GlbAvatar');
@@ -1447,12 +1471,13 @@ function send() {
   const mobile = parseMobileAction(text);
   if (mobile) { input.value = ''; append('user', text); void runTyped(mobile); showView('chat'); return; }
   showView('chat');
+  // "desi dress pehno": change her clothes right here, in or out of a call.
+  const outfitAsk = parseOutfitCommand(text);
+  if (outfitAsk) { input.value = ''; append('user', text); void switchOutfit(outfitAsk).then(reply => { append('model', reply); notice(reply); }); return; }
   // Typed into a Live call: this is the user's own request, exactly like speaking it (so the security check lets it act).
   if ((agentSession?.active() || (liveSession && liveSession.getState() !== 'disconnected')) && phoneYes(text)) { orchestrator.userSpoke(); input.value = ''; append('user', text); return; }
   if (agentSession?.active()) { orchestrator.userSpoke(); agentSession.sendText(text); input.value = ''; append('user', text); return; }
   if (liveSession && liveSession.getState() !== 'disconnected') { orchestrator.userSpoke(); userSpokeThisCall = true; spokeSinceCheckin = true; heardUserSinceReply = true; checkinPending = false; liveSession.sendText(text); input.value = ''; append('user', text); return; }
-  const outfitAsk = parseOutfitCommand(text);
-  if (outfitAsk) { input.value = ''; append('user', text); void switchOutfit(outfitAsk).then(reply => { append('model', reply); notice(reply); }); return; }
   const command = parseCharacterCommand(text);
   if (command) {
     input.value = ''; append('user', text);
@@ -1655,7 +1680,20 @@ el('android-settings').onclick = () => bridge?.openSettings();
 el('camera').onclick = () => { if (cameraStream) { stopCamera(); notice('Camera off.'); } else if (bridge?.requestCamera) bridge.requestCamera(); else void startCamera(); };
 el('screen').onclick = () => { if (screenSharing) bridge?.stopScreenShare?.(); else if (!liveActive()) notice('Start a Live call first, then share your screen.'); else bridge?.startScreenShare?.(); };
 el('camera-preview').onclick = () => { cameraFacing = cameraFacing === 'environment' ? 'user' : 'environment'; stopCamera(); bridge?.requestCamera ? bridge.requestCamera() : void startCamera(); };
-for (const button of document.querySelectorAll<HTMLButtonElement>('[data-go]')) button.onclick = async () => { if (button.dataset.go === 'memory' && !(await unlockFor('memory'))) return; if (button.dataset.go === 'security') renderSecurity(); if (button.dataset.go === 'command') renderCommandCenter(); settingsPage(button.dataset.go!); };
+/** Settings > Haris ka libas: one button per outfit; the one she wears is ticked, ones not made yet are greyed. */
+function renderOutfits() {
+  const list = el('outfit-list'); const now = currentOutfit();
+  const ready = OUTFITS.map(() => true); // every outfit has its 2D picture
+  list.replaceChildren(...OUTFITS.map((o, i) => {
+    const b = document.createElement('button'); b.type = 'button'; b.disabled = !ready[i];
+    const name = document.createElement('b'); name.textContent = `${o.id === now ? '✓ ' : ''}${o.label}`;
+    const note = document.createElement('small'); note.textContent = !ready[i] ? 'Abhi tayyar nahi' : o.id === now ? 'Abhi yahi pehni hai' : 'Dabayein aur pehnayein';
+    b.append(name, note);
+    b.onclick = () => { void switchOutfit(o.id).then(reply => { notice(reply); renderOutfits(); }); };
+    return b;
+  }));
+}
+for (const button of document.querySelectorAll<HTMLButtonElement>('[data-go]')) button.onclick = async () => { if (button.dataset.go === 'outfit') renderOutfits(); if (button.dataset.go === 'memory' && !(await unlockFor('memory'))) return; if (button.dataset.go === 'security') renderSecurity(); if (button.dataset.go === 'command') renderCommandCenter(); settingsPage(button.dataset.go!); };
 el('finder-on').onchange = () => { const r = protectCall({ enabled: el<HTMLInputElement>('finder-on').checked }); if (r) renderProtect(r, r.ok ? undefined : r.message); if (r?.message) notice(r.message); };
 el('finder-save').onclick = () => { const code = el<HTMLInputElement>('finder-code').value.trim(); let r = protectCall({ code }); if (r?.ok && !r.finder?.enabled) r = protectCall({ enabled: true }) || r; if (r) { if (r.ok) el<HTMLInputElement>('finder-code').value = ''; renderProtect(r, r.ok ? undefined : r.message); notice(r.ok ? `Saved. To find this phone, send "FRIDAY dhoondo ${code}" by SMS from another phone.` : r.message); } };
 el('finder-test').onclick = () => { const r = protectCall({ test: true }); if (r?.message) notice(r.message); };
