@@ -37,6 +37,7 @@ export const FACES: Record<OutfitId, Face> = {
   traditional: { eyes: [[154.7, 60, 12, 10, '#efb6bf'], [180.5, 55.8, 12, 10, '#eebec5']], mouth: [169.3, 74.2, 8] },
 };
 const SVG = 'http://www.w3.org/2000/svg';
+const DRAW_FACE = false;
 
 export interface Haris2DFrameInput {
   activity: Activity;
@@ -169,6 +170,9 @@ export class Haris2D {
     this.rigged = this.rig.ok && this.rig.setPicture(this.img, RIGS[this.outfit] ?? null);
     this.root.dataset.rigged = this.rigged ? '1' : '';
     if (this.rigged) requestAnimationFrame(() => this.rig.fit());
+    // Drawn-on eyelids and lips looked out of place on a phone screen, so they are off for now.
+    this.lids = []; this.mouth = null;
+    if (!DRAW_FACE) return;
     const make = <K extends keyof SVGElementTagNameMap>(tag: K, attrs: Record<string, string | number>, parent: Element) => {
       const n = document.createElementNS(SVG, tag); for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, String(v)); parent.append(n); return n;
     };
