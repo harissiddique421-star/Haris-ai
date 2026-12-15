@@ -11,7 +11,7 @@ VERSION=$(sed -n 's/.*android:versionName="\([^"]*\)".*/\1/p' android/app/src/ma
 npx vite build --config vite.mobile.config.ts
 ASSETS=android/app/src/main/assets
 # FRIDAY's 3D anime character (VRM). Its licence allows redistribution, so it is always bundled. See characters/vrm/LICENSE.md.
-mkdir -p "$ASSETS/characters/vrm"; cp characters/vrm/friday.vrm "$ASSETS/characters/vrm/friday.vrm"
+mkdir -p "$ASSETS/characters/vrm"; cp characters/vrm/*.vrm "$ASSETS/characters/vrm/"
 # Haris AI from the owner's artwork: one rigged 3D model per outfit (see characters/haris/README.md).
 mkdir -p "$ASSETS/characters/haris"; cp characters/haris/*.glb "$ASSETS/characters/haris/"
 if [ -d assets/characters/evelyn ]; then mkdir -p "$ASSETS/characters"; cp -r assets/characters/evelyn "$ASSETS/characters/"; else echo "NOTE: Evelyn (PMX) is not in source (its licence forbids redistribution); the APK uses the bundled VRM character." >&2; fi

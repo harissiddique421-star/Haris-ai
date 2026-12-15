@@ -19,7 +19,7 @@ $assetRoot = Join-Path $projectRoot 'android\app\src\main\assets'
 New-Item -ItemType Directory -Path (Join-Path $assetRoot 'characters') -Force | Out-Null
 # FRIDAY's 3D anime character (VRM). Its licence allows redistribution, so it is always bundled. See characters/vrm/LICENSE.md.
 New-Item -ItemType Directory -Path (Join-Path $assetRoot 'characters\vrm') -Force | Out-Null
-Copy-Item -LiteralPath (Join-Path $projectRoot 'characters\vrm\friday.vrm') -Destination (Join-Path $assetRoot 'characters\vrm\friday.vrm') -Force
+Copy-Item -Path (Join-Path $projectRoot 'characters\vrm\*.vrm') -Destination (Join-Path $assetRoot 'characters\vrm') -Force
 # Haris AI from the owner's artwork: one rigged 3D model per outfit (see characters/haris/README.md).
 New-Item -ItemType Directory -Path (Join-Path $assetRoot 'characters\haris') -Force | Out-Null
 Copy-Item -Path (Join-Path $projectRoot 'characters\haris\*.glb') -Destination (Join-Path $assetRoot 'characters\haris') -Force

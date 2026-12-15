@@ -23,7 +23,10 @@ import type { VrmAvatar } from '../character/vrm/VrmAvatar';
 import type { GlbAvatar } from '../character/haris/GlbAvatar';
 import type { Haris2D } from '../character/haris/Haris2D';
 /** FRIDAY's bundled 3D anime character (VRM, free to redistribute); the PMX character is used only if it is missing. */
-const VRM_MODEL_URL = '/assets/characters/vrm/friday.vrm';
+/** The animated anime Haris (VRM), dressed in her purple kurti. */
+const VRM_MODEL_URL = '/assets/characters/vrm/haris-kurti.vrm';
+/** The flat-picture Haris and the photo-made 3D models looked odd, so the animated VRM Haris comes first. */
+const USE_PICTURE_HARIS = false;
 import { parseCharacterCommand } from '../../shared/character/commands';
 import { OUTFITS, outfitById, outfitModelUrl, parseOutfitCommand, type OutfitId } from '../../shared/character/outfits';
 import { ConfirmMemory } from './confirmYes';
@@ -1204,7 +1207,7 @@ async function loadAvatar() {
   let canvas = newCanvas();
   // Haris AI in 2D first: the owner's own artwork of her, in the chosen outfit (every phone can run it).
   const outfit = currentOutfit();
-  try {
+  if (USE_PICTURE_HARIS) try {
     const { Haris2D } = await import('../character/haris/Haris2D');
     if (mine !== generation) { canvas.remove(); return; }
     canvas.remove();
@@ -1224,7 +1227,7 @@ async function loadAvatar() {
     canvas = newCanvas();
   }
   // The 3D model of the chosen outfit next (if this build has one).
-  if (await hasOutfit(outfit)) {
+  if (USE_PICTURE_HARIS && await hasOutfit(outfit)) {
     try {
       const { GlbAvatar } = await import('../character/haris/GlbAvatar');
       if (mine !== generation) { canvas.remove(); return; }

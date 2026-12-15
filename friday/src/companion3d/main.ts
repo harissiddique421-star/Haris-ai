@@ -17,11 +17,14 @@ interface CompanionBridge { state(): string; ready(): void; failed(why: string):
 const bridge = (window as unknown as { FridayCompanion?: CompanionBridge }).FridayCompanion;
 const canvas = document.getElementById('c') as HTMLCanvasElement;
 
+/** The animated anime Haris (VRM, in her purple kurti) comes first; the picture versions looked odd. */
+const USE_PICTURE_HARIS = false;
+
 async function main() {
   // Haris AI in 2D (her artwork): runs on every phone, no WebGL needed.
   let chosen: string | null = null;
   try { chosen = localStorage.getItem('friday.outfit'); } catch { /* default outfit */ }
-  try {
+  if (USE_PICTURE_HARIS) try {
     const { Haris2D } = await import('../character/haris/Haris2D');
     canvas.style.display = 'none';
     const haris = new Haris2D({ host: document.body, outfit: outfitById(chosen)?.id ?? 'casual', bust: true, hud: false, targetFps: 24 });
@@ -39,11 +42,11 @@ async function main() {
   let outfit = 'casual';
   try { outfit = outfitById(localStorage.getItem('friday.outfit'))?.id ?? 'casual'; } catch { /* default outfit */ }
   const harisUrl = outfitModelUrl(outfit as Parameters<typeof outfitModelUrl>[0]);
-  const hasHaris = await fetch(harisUrl).then(r => { void r.body?.cancel().catch(() => {}); return r.ok; }, () => false);
+  const hasHaris = USE_PICTURE_HARIS && await fetch(harisUrl).then(r => { void r.body?.cancel().catch(() => {}); return r.ok; }, () => false);
   const common = { canvas, transparent: true, bust: true, hud: false, maxPixelRatio: 2, targetFps: 24 };
   const avatar = hasHaris
     ? new (await import('../character/haris/GlbAvatar')).GlbAvatar({ ...common, modelUrl: harisUrl })
-    : new (await import('../character/vrm/VrmAvatar')).VrmAvatar({ ...common, modelUrl: '/assets/characters/vrm/friday.vrm' });
+    : new (await import('../character/vrm/VrmAvatar')).VrmAvatar({ ...common, modelUrl: '/assets/characters/vrm/haris-kurti.vrm' });
   const fit = () => avatar.resize(canvas.clientWidth || window.innerWidth, canvas.clientHeight || window.innerHeight);
   fit(); window.addEventListener('resize', fit);
   await avatar.load();
