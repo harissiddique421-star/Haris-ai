@@ -6,6 +6,7 @@ on:
     branches:
       - main
       - feat/haris-ai-gemini-android
+      - feat/friday-native-dashboard
   pull_request:
     branches:
       - main
