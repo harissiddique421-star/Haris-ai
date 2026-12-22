@@ -225,79 +225,78 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         }
 
         MaterialTheme(colorScheme = darkColorScheme(primary = Cyan, secondary = Purple, background = Night, surface = Panel, onBackground = SoftWhite, onSurface = SoftWhite)) {
-            Column(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF10172A), Night, Color(0xFF090D16)))).padding(horizontal = 16.dp, vertical = 12.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                    Column(Modifier.weight(1f)) {
-                        Text("HARIS AI", fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, color = SoftWhite, letterSpacing = 2.sp)
-                        Text("PERSONAL VOICE ASSISTANT", fontSize = 10.sp, color = Cyan, letterSpacing = 1.5.sp)
+            FridayDashboard(
+                status = status,
+                listening = listening,
+                messages = messages,
+                input = input,
+                onInputChange = { input = it },
+                onSend = { sendTyped() },
+                onListen = {
+                    if (ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                        micPermission.launch(Manifest.permission.RECORD_AUDIO)
+                    } else {
+                        listening = true
+                        status = "Listening — speak now"
+                        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                            putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ur-PK")
+                            putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "ur-PK")
+                            putExtra(RecognizerIntent.EXTRA_PROMPT, "Haris AI se baat karein")
+                        }
+                        try { speechLauncher.launch(intent) } catch (_: Exception) {
+                            listening = false
+                            status = "Speech service not available on this phone"
+                        }
                     }
-                    IconButton(onClick = { settingsOpen = true }) { Icon(Icons.Default.Settings, contentDescription = "Settings", tint = SoftWhite) }
-                }
-                Box(Modifier.fillMaxWidth().weight(0.28f).heightIn(min = 145.dp, max = 205.dp), contentAlignment = Alignment.Center) {
-                    Box(Modifier.size(118.dp).border(1.dp, Brush.sweepGradient(listOf(Cyan, Purple, Color(0xFF344D83), Cyan)), CircleShape).padding(12.dp).border(1.dp, Color(0x6655E7F4), CircleShape).padding(10.dp).background(Brush.radialGradient(listOf(Color(0xFF335A80), Color(0xFF141B3A), Color(0xFF0A1020))), CircleShape), contentAlignment = Alignment.Center) {
-                        Box(Modifier.size(42.dp).background(Brush.radialGradient(listOf(Color.White, Cyan, Color(0xFF3D68BD))), CircleShape))
-                    }
-                    Column(Modifier.align(Alignment.BottomCenter).padding(bottom = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(if (listening) "LISTENING..." else "VOICE READY", color = Cyan, fontSize = 11.sp, letterSpacing = 2.sp, fontWeight = FontWeight.Bold)
-                        Text(status, color = Muted, fontSize = 11.sp, textAlign = TextAlign.Center)
-                    }
-                }
-                pending?.let { action ->
-                    Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF1B2940)), modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
-                        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                            Text("CONFIRM ACTION", color = Cyan, fontWeight = FontWeight.Bold, fontSize = 12.sp)
-                            Text(if (action.type == "call") "Open dialer for ${action.contact.name} (${action.contact.phone})?" else "Open WhatsApp for ${action.contact.name} (${action.contact.phone}) with this message: ${action.message}", color = SoftWhite, fontSize = 13.sp)
-                            Text(if (autoSend) "Auto-send is enabled. If Accessibility permission is enabled, Haris AI will attempt to tap Send in WhatsApp. Verify recipient and message first; automation can fail." else "Auto-send is OFF. WhatsApp opens with a draft; you must tap Send yourself.", color = Muted, fontSize = 11.sp)
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Button(onClick = { onConfirmAction(action); pending = null; status = "Opened requested app" }, modifier = Modifier.weight(1f)) { Text(if (action.type == "call") "Open dialer" else if (autoSend) "Open & auto-send" else "Open WhatsApp") }
-                                OutlinedButton(onClick = { pending = null; status = "Action cancelled" }, modifier = Modifier.weight(1f)) { Text("Cancel") }
+                },
+                pending = pending,
+                onConfirm = { action ->
+                    onConfirmAction(action)
+                    pending = null
+                    status = "Opened requested app"
+                },
+                onCancel = { pending = null; status = "Action cancelled" },
+                autoSend = autoSend,
+                onAutoSend = { enabled ->
+                    autoSend = enabled
+                    onSetAutoSend(enabled)
+                    status = if (enabled) "Auto-send enabled. Accessibility setup is required." else "WhatsApp auto-send disabled."
+                },
+                onSettings = { settingsOpen = true },
+                onContacts = {
+                    if (!onRequestContacts()) contactsPermission.launch(Manifest.permission.READ_CONTACTS)
+                    else status = "Contacts permission already enabled"
+                },
+                onAccessibility = {
+                    onOpenAccessibilitySettings()
+                    status = "Accessibility settings opened"
+                },
+                onQuickAction = { action ->
+                    try {
+                        when (action) {
+                            "whatsapp" -> {
+                                val launch = packageManager.getLaunchIntentForPackage("com.whatsapp")
+                                    ?: Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/"))
+                                startActivity(launch)
+                                status = "Opening WhatsApp"
                             }
-                        }
-                    }
-                }
-                Text("CONVERSATION", color = Muted, fontSize = 10.sp, letterSpacing = 2.sp, fontWeight = FontWeight.Bold)
-                LazyColumn(Modifier.weight(1f).fillMaxWidth().padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(messages) { message ->
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = if (message.fromUser) Arrangement.End else Arrangement.Start) {
-                            Column(Modifier.widthIn(max = 310.dp).background(if (message.fromUser) Color(0xFF183448) else Panel, RoundedCornerShape(16.dp)).border(1.dp, if (message.fromUser) Color(0x6655E7F4) else Color(0x223A4B68), RoundedCornerShape(16.dp)).padding(11.dp)) {
-                                Text(if (message.fromUser) "YOU" else "HARIS AI", fontSize = 9.sp, color = if (message.fromUser) Cyan else Purple, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
-                                Spacer(Modifier.height(3.dp)); Text(message.text, color = SoftWhite, fontSize = 14.sp, lineHeight = 19.sp)
+                            "youtube" -> {
+                                val launch = packageManager.getLaunchIntentForPackage("com.google.android.youtube")
+                                    ?: Intent(Intent.ACTION_VIEW, Uri.parse("https://youtube.com"))
+                                startActivity(launch)
+                                status = "Opening YouTube"
                             }
+                            "calls" -> startActivity(Intent(Intent.ACTION_DIAL))
+                            "camera" -> startActivity(Intent(android.provider.MediaStore.ACTION_IMAGE_CAPTURE))
+                            "volume" -> startActivity(Intent(Settings.ACTION_SOUND_SETTINGS))
+                            else -> status = "Action is not available on this device"
                         }
+                    } catch (_: Exception) {
+                        status = "Required app or Android action is unavailable"
                     }
                 }
-                Row(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(24.dp)).border(1.dp, Color(0x3355E7F4), RoundedCornerShape(24.dp)).padding(horizontal = 8.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-                    BasicTextField(value = input, onValueChange = { input = it }, modifier = Modifier.weight(1f).padding(start = 7.dp, end = 6.dp), textStyle = TextStyle(color = SoftWhite, fontSize = 14.sp), cursorBrush = Brush.verticalGradient(listOf(Cyan, Purple)), singleLine = true, keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send), keyboardActions = KeyboardActions(onSend = { sendTyped() }), decorationBox = { inner -> Box { if (input.isEmpty()) Text("Try: call Ali / WhatsApp Ali message Salam", color = Muted, fontSize = 11.sp); inner() } })
-                    IconButton(onClick = {
-                        if (ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-                            micPermission.launch(Manifest.permission.RECORD_AUDIO)
-                        } else {
-                            listening = true; status = "Listening — speak now"
-                            val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply { putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM); putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ur-PK"); putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "ur-PK"); putExtra(RecognizerIntent.EXTRA_PROMPT, "Haris AI se baat karein") }
-                            try { speechLauncher.launch(intent) } catch (_: Exception) { listening = false; status = "Speech service not available on this phone" }
-                        }
-                    }) { Icon(Icons.Default.Mic, contentDescription = "Speak", tint = Cyan) }
-                    IconButton(onClick = { sendTyped() }) { Icon(Icons.Default.Send, contentDescription = "Send", tint = Cyan) }
-                }
-                Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF101E30)), modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
-                    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text("WHATSAPP AUTO-SEND", color = Cyan, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                            Text("Optional accessibility automation • can mis-tap after app updates", color = Muted, fontSize = 9.sp)
-                        }
-                        Switch(checked = autoSend, onCheckedChange = { enabled ->
-                            autoSend = enabled
-                            onSetAutoSend(enabled)
-                            status = if (enabled) "Auto-send enabled in app. Now enable Haris AI service in Android Accessibility settings." else "WhatsApp auto-send disabled."
-                        })
-                    }
-                }
-                Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = { if (!onRequestContacts()) contactsPermission.launch(Manifest.permission.READ_CONTACTS) else status = "Contacts permission already enabled" }, modifier = Modifier.weight(1f)) { Icon(Icons.Default.Call, null, modifier = Modifier.size(15.dp)); Spacer(Modifier.width(5.dp)); Text("Contacts", fontSize = 11.sp) }
-                    OutlinedButton(onClick = { onOpenAccessibilitySettings(); status = "Accessibility settings opened. Enable Haris AI Auto-Send only if you understand the risks." }, modifier = Modifier.weight(1f)) { Icon(Icons.Default.Chat, null, modifier = Modifier.size(15.dp)); Spacer(Modifier.width(5.dp)); Text("Auto-Send setup", fontSize = 11.sp) }
-                }
-                Text("NATIVE STARTER • WAKE WORD NOT ENABLED • AUTO-SEND OPT-IN", Modifier.fillMaxWidth().padding(top = 6.dp), textAlign = TextAlign.Center, color = Color(0xFF71819B), fontSize = 8.sp, letterSpacing = 0.7.sp)
-            }
+            )
             if (settingsOpen) {
                 AlertDialog(
                     onDismissRequest = { settingsOpen = false },
