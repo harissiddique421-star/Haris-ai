@@ -78,13 +78,11 @@ public class MainActivity extends Activity {
   private boolean busy;
   private int rendererFailures;
   private String personality;
-  static final String DEFAULT_LIVE_MODEL = "gemini-3.8-live", OLD_LIVE_MODEL = "gemini-3.1-flash-live-preview", OLD_NATIVE_MODEL = "gemini-2.5-flash-native-audio-preview-12-2025";
-  /** Tried in order when Google refuses a Live call with a quota error while starting. The voice (Aoede etc.) is the same on all of them. */
-  static final String[] LIVE_MODELS = { DEFAULT_LIVE_MODEL };
+  static final String DEFAULT_LIVE_MODEL = LiveModels.DEFAULT, OLD_LIVE_MODEL = "gemini-3.1-flash-live-preview";
 
   /** True while this phone has no valid activation key: only the activation screen runs. */
   private boolean activationLocked;
-  static final String VERSION = "1.0.0-rc.67";
+  static final String VERSION = "1.0.0-rc.69";
   @Override public void onCreate(Bundle saved) {
     super.onCreate(saved);
     SelfDevelopment.start(this, VERSION);
@@ -101,8 +99,6 @@ public class MainActivity extends Activity {
     if (getIntent() != null && CompanionMode.OPEN.equals(getIntent().getAction())) pendingCheckin = true;
     // The old preview Live model now fails with a quota error on free keys: move saved settings to the current model once.
     if (!prefs.getBoolean("liveModelMigrated38", false)) { if (OLD_LIVE_MODEL.equals(prefs.getString("liveModel", OLD_LIVE_MODEL))) prefs.edit().putString("liveModel", DEFAULT_LIVE_MODEL).apply(); prefs.edit().putBoolean("liveModelMigrated38", true).apply(); }
-    // Google switched both preview Live models off on 17 November 2026: a phone still set to one could not start a call.
-    if (Arrays.asList(OLD_LIVE_MODEL, OLD_NATIVE_MODEL).contains(prefs.getString("liveModel", DEFAULT_LIVE_MODEL))) prefs.edit().putString("liveModel", DEFAULT_LIVE_MODEL).apply();
     getWindow().setStatusBarColor(Color.rgb(16,19,23));
     getWindow().setNavigationBarColor(Color.rgb(16,19,23));
     try { personality = new String(readLimited(getAssets().open("personality.txt"), 16000), StandardCharsets.UTF_8); }
@@ -795,11 +791,10 @@ public class MainActivity extends Activity {
         } catch (Exception error) { emit(json("type", "assistant", "assistant", memory.state(), "announce", Announcer.state(MainActivity.this), "wake", wakeState(), "message", error instanceof IllegalArgumentException ? error.getMessage() : "That setting could not be saved.")); }
       });
     }
-    /** Switches to the next Live model after a quota refusal and saves it; "" when every model was tried. */
+    /** Switches to the next Live model after a refusal and saves it. The page stops after two switches per call. */
     @JavascriptInterface public String nextLiveModel(String failed) {
-      List<String> list = Arrays.asList(LIVE_MODELS); int at = list.indexOf(failed == null ? "" : failed.trim());
-      String next = at >= 0 && at + 1 < list.size() ? list.get(at + 1) : at < 0 ? list.get(0) : "";
-      if (!next.isEmpty()) { prefs.edit().putString("liveModel", next).apply(); ControlLog.i("live: quota refused " + failed + ", trying " + next); }
+      String next = LiveModels.next(failed);
+      prefs.edit().putString("liveModel", next).apply(); ControlLog.i("live: Google refused " + failed + ", trying " + next);
       return next;
     }
     @JavascriptInterface public String liveModel() { return prefs.getString("liveModel", DEFAULT_LIVE_MODEL); }
