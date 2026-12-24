@@ -152,11 +152,11 @@ export class MobileLiveTransport implements AudioSocket {
     // Only audio, text, camera/screen JPEG frames and mobile_action results; no desktop tools.
   }
   /**
-   * Gemini 3.8 Live runs functions in the background by default and may hold a result back until it has finished
-   * talking. INTERRUPT makes it say the result as soon as the phone has it. Older models do not know the field.
+   * Gemini 3.8 Live and Gemini Live 1 run functions in the background by default and may hold a result back until they have
+   * finished talking. INTERRUPT makes them say the result as soon as the phone has it. Older models do not know the field.
    */
   private spokenNow(output: unknown) {
-    return /^gemini-3\.8-live/.test(this.model) && output && typeof output === 'object' ? { ...output, scheduling: 'INTERRUPT' } : output;
+    return /^gemini-(?:3\.8-live|live-1$)/.test(this.model) && output && typeof output === 'object' ? { ...output, scheduling: 'INTERRUPT' } : output;
   }
   close() {
     if (this.readyState === 3) return;
