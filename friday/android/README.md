@@ -231,7 +231,16 @@ loaded only when she is chosen. The orb (one 2D canvas, about 30 fps) and the re
   not buy or sell anything.
 - Tested in a desktop browser with a simulated phone bridge and with unit tests, not yet on a phone.
 
-## Trading analysis (rc.67, signals narrowed in rc.68)
+## Live model fallback (rc.69)
+
+When Google refuses a Live model (quota, or not available to the key), FRIDAY tries the next one and
+saves it: `gemini-3.8-live`, `gemini-2.5-flash-native-audio-preview-12-2025`, `gemini-live-1`
+(`LiveModels.java`), at most two switches per call. rc.66 and rc.67 had dropped the 2.5 model because
+Google first announced its shutdown for 17 November 2026; that date moved to 31 March 2027, and on free
+projects with a quota of 0 for 3.8 Live every call failed with code 1011. A model chosen in
+Settings > Live voice model is no longer reset when the app starts.
+
+## Trading analysis (rc.67, signals narrowed in rc.70)
 
 "BTC ka analysis", "gold mein trade loon ya nahi", "chart par draw karo": the `trade` action, and the Trading button on the
 home screen. FRIDAY only analyses: there is no code that can place an order or see a trading account.
@@ -244,7 +253,7 @@ home screen. FRIDAY only analyses: there is no code that can place an order or s
   given only when a setup is on the last closed candle and the same rules passed: at least 30 trades (8 recent), profit
   after costs in both the older 70% and the newest 30%, profit factor 1.1 and a t-value of 1.5. Otherwise WAIT, with the
   reason and, when a passed breakout is near, the price to wait for. The rules are not tuned to past prices.
-- **Only the 4h breakout becomes a signal** (rc.68). Replayed month by month on 12 markets from 2019 to Nov 2026, with each
+- **Only the 4h breakout becomes a signal** (rc.70). Replayed month by month on 12 markets from 2019 to Nov 2026, with each
   month judged only on earlier candles, passed signals gave: 4h breakout 699 trades, 37% won, +0.23R a trade; 1h breakout
   482, 31%, 0.00R; 1h pullback 69, 32%, -0.14R; 4h pullback 125, 39%, +0.10R (not clear of luck); 1d breakout 39, 31%,
   0.00R. The rest are shown in the backtest only. Costs are estimates and past results promise nothing.
@@ -268,8 +277,8 @@ home screen. FRIDAY only analyses: there is no code that can place an order or s
   part go the usual way. When Gemini asks for the same action it gets the phone's result, so nothing runs twice.
 - **Results are spoken at once.** Gemini 3.8 Live runs functions in the background; the phone marks its results INTERRUPT.
 - **Typed chat** asks for low thinking (Gemini 3 and newer), and quick commands are answered in a few words.
-- **Models Google switched off on 17 November 2026 are gone**: the two preview Live models and the 2.5 speech models. Agentic
-  mode's Gemini voice uses `gemini-3.8-flash-lite-tts`, then `gemini-3.8-flash-tts`.
+- **Older models**: rc.66 dropped the preview Live models and the 2.5 speech models; the 2.5 Live model came back in rc.69
+  (see "Live model fallback"). Agentic mode's Gemini voice uses `gemini-3.8-flash-lite-tts`, then `gemini-3.8-flash-tts`.
 
 **WhatsApp voice notes**
 

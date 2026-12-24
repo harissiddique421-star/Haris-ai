@@ -22,8 +22,8 @@ test('the turn ends after 0.5 s of quiet by default, and a saved choice is kept'
   const a = await open('gemini-3.8-live'); assert.equal(quiet(a.s), 500); a.t.close();
   const b = await open('gemini-3.8-live', { endMs: 800 }); assert.equal(quiet(b.s), 800); b.t.close();
 });
-test('a phone action result is spoken at once on Gemini 3.8 Live only', async () => {
-  for (const [model, scheduling] of [['gemini-3.8-live', 'INTERRUPT'], ['gemini-3.1-flash-live-preview', undefined]] as const) {
+test('a phone action result is spoken at once on the models that know scheduling only', async () => {
+  for (const [model, scheduling] of [['gemini-3.8-live', 'INTERRUPT'], ['gemini-live-1', 'INTERRUPT'], ['gemini-2.5-flash-native-audio-preview-12-2025', undefined]] as const) {
     const { t, s, got } = await open(model);
     await s.onmessage({ data: JSON.stringify({ toolCall: { functionCalls: [{ id: 'c1', name: 'mobile_action', args: { action: 'torch', on: true } }] } }) }); await new Promise(r => setTimeout(r, 5));
     const call = got.find(p => p.type === 'toolCall'); assert.ok(call);
