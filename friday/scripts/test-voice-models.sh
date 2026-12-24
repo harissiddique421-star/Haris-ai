@@ -4,13 +4,14 @@
 #    reference outputs (official ONNX model in onnxruntime, librosa, onnxruntime LSTM).
 #  - SpeechSegmenterCheck: speech start/end, pauses, silence timeout, noise and background talk.
 #  - VoiceGateCheck: HARIS Voice ID on real recorded speech: the owner is let through (and the turn
-#    ends 0.6 s after a short command, also with people talking behind); a friend,
+#    ends 0.5 s after a short command, also with people talking behind); a friend,
 #    two people at once, the TV and FRIDAY's own voice are not; the owner in loud steady noise is
 #    (background noise removed for the check) and others in the same noise are not; profile calibration and storage.
 #  - SelfImprovementCheck: health ledger, self-analysis, development memory, approvals, self-healing.
 #  - UpdatePlanCheck: which GitHub releases are offered and which downloaded APKs are accepted.
 #  - TextProvidersCheck: OpenRouter / OpenAI-compatible addresses, request conversion, replies, errors, usage.
 #  - VoiceNotesCheck: WhatsApp voice note detection, answer parsing, private store, duplicates, delete.
+#  - WhatsAppVoiceCheck: which WhatsApp buttons may be pressed for a voice note, and in whose chat.
 #  - NoteLogicCheck: Second Brain note kinds, tags, titles, secret filter and typo-tolerant search.
 #  - ExpenseLogicCheck: expense amounts, categories, periods and summaries.
 #  - HabitLogicCheck: routine suggestions from action counts by hour.
@@ -30,11 +31,12 @@ javac -encoding UTF-8 -source 8 -target 8 -nowarn -cp "$JSON" -d "$OUT/classes" 
   "$SRC/Safetensors.java" "$SRC/SileroVad.java" "$SRC/Voiceprinter.java" "$SRC/VoiceEncoder.java" "$SRC/TitaNet.java" "$SRC/WakeSpotter.java" $(find android/app/src/main/java/com/k2fsa -name "*.java") "$SRC/SpeechSegmenter.java" \
   "$SRC/SpeakerProfile.java" "$SRC/NoiseReducer.java" "$SRC/VoiceGate.java" "$SRC/VoiceGateSession.java" "$SRC/ControlLog.java" \
   "$SRC/MemoryRank.java" "$SRC/NoteLogic.java" "$SRC/LinkSafety.java" "$SRC/RideFood.java" "$SRC/ScanLogic.java" "$SRC/VisionLogic.java" "$SRC/GestureLogic.java" "$SRC/ExpenseLogic.java" "$SRC/HabitLogic.java" "$SRC/Persona.java" "$SRC/SelfImprovement.java" "$SRC/UpdatePlan.java" "$SRC/UnlockTask.java" \
-  "$SRC/VoiceNotes.java" "$SRC/ProtectLogic.java" "$SRC/SongPick.java" "$SRC/ContactMatcher.java" "$SRC/TextProviders.java" "$SRC/GeminiAccess.java" "$SRC/ShareConsent.java" "$SRC/PinUnlock.java" android/tests/jvm/android/content/Context.java \
+  "$SRC/VoiceNotes.java" "$SRC/ProtectLogic.java" "$SRC/SongPick.java" "$SRC/ContactMatcher.java" "$SRC/TextProviders.java" "$SRC/GeminiAccess.java" "$SRC/ShareConsent.java" "$SRC/PinUnlock.java" "$SRC/WhatsAppVoice.java" "$SRC/WavData.java" android/tests/jvm/android/content/Context.java \
   android/tests/jvm/android/util/Log.java android/tests/jvm/com/myraa/mobile/*.java
 java -cp "$OUT/classes:$JSON" com.myraa.mobile.VoiceModelsCheck android/models android/tests/jvm/fixtures
 java -cp "$OUT/classes:$JSON" com.myraa.mobile.SpeechSegmenterCheck android/models android/tests/jvm/fixtures
 java -cp "$OUT/classes:$JSON" com.myraa.mobile.VoiceGateCheck android/models android/tests/jvm/fixtures/voiceid
+java -cp "$OUT/classes:$JSON" com.myraa.mobile.WhatsAppVoiceCheck
 java -cp "$OUT/classes:$JSON" com.myraa.mobile.MemoryRankCheck
 java -cp "$OUT/classes:$JSON" com.myraa.mobile.SelfImprovementCheck
 java -cp "$OUT/classes:$JSON" com.myraa.mobile.UpdatePlanCheck

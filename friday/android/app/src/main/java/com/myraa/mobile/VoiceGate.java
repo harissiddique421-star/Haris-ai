@@ -64,8 +64,8 @@ final class VoiceGate {
   private static final int EARLY_SLOW=8;
   /** A first check that would only come in the last 256 ms before the end of the turn counts as too late. */
   private static final int LATE=8;
-  /** End-of-turn silence for the Live call: default and limits (Google recommends 500 ms or more). */
-  static final int DEFAULT_END_MS=600,MIN_END_MS=400,MAX_END_MS=1000;
+  /** End-of-turn silence for the Live call: default and limits (500 ms is the shortest Google recommends). */
+  static final int DEFAULT_END_MS=500,MIN_END_MS=400,MAX_END_MS=1000;
   static int clampEnd(int ms){return Math.max(MIN_END_MS,Math.min(MAX_END_MS,ms));}
   private static final int CHECK=SpeakerProfile.CHECK_MS/CHUNK_MS+PRE,SECOND=2000/CHUNK_MS+PRE;
   private static final int RECHECK_OWNER=1500/CHUNK_MS,RECHECK_OTHER=2000/CHUNK_MS,WINDOW=SpeakerProfile.CHECK_MS/CHUNK_MS+3;

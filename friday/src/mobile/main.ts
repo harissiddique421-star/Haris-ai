@@ -34,6 +34,7 @@ const USE_PICTURE_HARIS = false;
 import { parseCharacterCommand } from '../../shared/character/commands';
 import { OUTFITS, outfitById, outfitModelUrl, parseOutfitCommand, type OutfitId } from '../../shared/character/outfits';
 import { ConfirmMemory } from './confirmYes';
+import { InstantCommands, romanise } from './instant';
 import { VISION_NAMES, visionMessage } from './vision';
 
 interface Bridge { consumeCheckin?(): boolean; setAssistant?(json: string): void; saveConversation?(json: string): void; requestPermission?(id: string): void; getState(): string; configure(json: string): void; checkConnection(json: string): void; chat(text: string, id: string): void; cancel(): void; startLive(id: string): void; endLive(): void; speak(text: string): void; stopSpeech(): void; clearHistory(): void; clearKey(): void; openSettings(): void; mobileAction(id: string, name: string, args: string): void; openFloatingSettings(): void; openAccessibilitySettings?(): void; openNotificationSettings?(): void; requestCamera?(): void; startScreenShare?(): void; startScreenShareByVoice?(): void; stopScreenShare?(): void; cancelMobileAction(id: string): void; consumeWake?(): boolean; nextLiveModel?(failed: string): string; liveModel?(): string; reconnectLive?(id: string): void; lifecycleStatus?(): string; guardianRecord?(): void; guardianDelete?(): void; wakeOptions?(json: string): void; wakeTest?(): void; patternState?(): string; patternSave?(a: string, b: string): string; patternVerify?(p: string): string; patternOptions?(json: string): string; patternRemove?(): string; patternDevice?(purpose: string): void; haptic?(): void; exportBackup?(): void; importBackup?(): void; companion?(state: string, emotion: string, level: number): void; voiceIdRegister?(): void; voiceIdAddSamples?(): void; voiceIdPcm?(b64: string): void; voiceIdPcmFailed?(why: string): void; voiceIdTest?(who: string): void; voiceIdDelete?(): void; voiceNotesClear?(): string; providerOptions?(json: string): string; providerTest?(): void; autonomyOptions?(level: string): string; moduleOptions?(module: string, on: boolean): string; activityHistory?(): string; systemStats?(): string; weather?(city: string): void; voiceIdOptions?(json: string): void; voiceGateStart?(): string; voiceGateFeed?(id: number, pcm: string, ai: number): string; voiceGateStop?(id: number): void; voiceGateStatus?(): string; selfDevState?(): string; selfDevAction?(json: string): string; selfDevMetric?(kind: string, value: number): void; selfDevIdeas?(): void; updateState?(): string; updateCheck?(): void; updateDownload?(): void; updateInstall?(): void; updateOptions?(json: string): string; agentStep?(id: string, json: string): void; agentCancel?(): void; agentEar?(command: string, lang: string): string; agentOptions?(json: string): string; agentInstruction?(): string; agentSpeak?(text: string): void; consumeOrder?(): string; ordersList?(): string; ordersDelete?(id: string): string; protectState?(): string; protectOptions?(json: string): string; }
@@ -109,7 +110,7 @@ function voiceGateLink() {
   voiceIdNeeds = Number(state.voiceId?.threshold) || 0;
   if (!started.on || typeof started.id !== 'number') return null;
   const id = started.id;
-  return { feed: (pcm: string, ai: number) => bridge.voiceGateFeed!(id, pcm, ai), stop: () => bridge.voiceGateStop?.(id), endMs: Number(started.endMs) || 600 };
+  return { feed: (pcm: string, ai: number) => bridge.voiceGateFeed!(id, pcm, ai), stop: () => bridge.voiceGateStop?.(id), endMs: Number(started.endMs) || 500 };
 }
 let voiceIdCallNote = '';
 let lastUnclearAt = 0, lastRefusedNoteAt = 0;
@@ -276,12 +277,13 @@ setInterval(() => {
   liveSession.sendText('[Phone] The user has not said anything since your opening line. Say one very short, calm line such as "Main yahin hoon, jab bolo." and then stay silent until they speak.');
 }, 3000);
 /** Contact actions (and scans, for the CNIC/bill title) also get what the user actually said (stays on the phone), so a name the model misheard can still be found. */
-const CONTACT_ACTIONS = new Set(['whatsapp_message', 'whatsapp_call', 'call', 'send_sms', 'open_contact', 'email', 'emergency_contact', 'send_document', 'reply_message', 'scan_document']);
+const CONTACT_ACTIONS = new Set(['whatsapp_message', 'whatsapp_voice', 'whatsapp_call', 'call', 'send_sms', 'open_contact', 'email', 'emergency_contact', 'send_document', 'reply_message', 'scan_document']);
 /** The last "send this?" question; a clear yes from the user is carried out by the phone itself (see confirmYes.ts). */
 const confirmMemory = new ConfirmMemory();
 /** A mobile_action from the model: a token the phone already used returns that result instead of running twice. */
 function modelDispatch(name: string, args: any): Promise<any> {
-  const done = confirmMemory.already(args);
+  const done = confirmMemory.already(args) ?? instant.already(args);
+  instant.modelActed();
   if (done) return Promise.resolve(done);
   const run = orchestrator.dispatch(name, withHeard(args)).then(result => { confirmMemory.saw(args, result); return result; });
   // The model is already carrying out the yes with this token: the phone must not run it a second time (that second
@@ -294,7 +296,7 @@ function modelDispatch(name: string, args: any): Promise<any> {
  * model what happened, so a model that lost the thread can't ask again or change the message. Returns true when it acted.
  */
 function phoneYes(text: string): boolean {
-  const p = confirmMemory.answer(text);
+  const p = confirmMemory.answer(romanise(text));
   if (!p) return false;
   const run = orchestrator.dispatch('mobile_action', { ...p.args, confirm_token: p.token }, true);
   confirmMemory.ran(p.token, run);
@@ -306,6 +308,22 @@ function phoneYes(text: string): boolean {
     voiceSend(`[Phone] The user answered "${text.slice(0, 60)}" (yes) to your question, so the phone already did it (${what}). Result: ${String(result?.message || result?.status || '').slice(0, 300)} Tell the user in one short line. Do not call ${p.action} again for this.`);
   });
   return true;
+}
+/** Harmless one-line commands the phone runs itself as soon as it has the words (see instant.ts). */
+const instant = new InstantCommands();
+let instantTimer: ReturnType<typeof setTimeout> | null = null;
+/** The transcript comes in pieces: act once the user has stopped talking and no new words came for a moment. */
+function instantSoon() {
+  if (instantTimer) clearTimeout(instantTimer);
+  instantTimer = setTimeout(() => {
+    instantTimer = null;
+    if (userTalkingNow || liveCaption?.role !== 'user' || !liveActive() || orchestrator.policy.paused || orchestrator.policy.autonomy === 'assisted') return;
+    const action = instant.take(liveCaption.body.textContent || '');
+    if (!action) return;
+    const run = orchestrator.dispatch('mobile_action', action);
+    instant.ran(action, run); metric('instant_command');
+    void run.then(result => { if (okStatuses.has(result?.status)) notice(shown(result)); });
+  }, 150);
 }
 function withHeard(args: any) {
   if (!args || typeof args !== 'object' || !CONTACT_ACTIONS.has(String(args.action || ''))) return args;
@@ -324,6 +342,7 @@ function showThinking(on: boolean) {
 }
 function userSpeech(speaking: boolean, verified = false) {
   markActivity(); userTalkingNow = speaking;
+  if (speaking) instant.userStarted(); else instantSoon();
   if (speaking) { if (thinkingTimer) showThinking(false); return; }
   lastToneCue = voiceTone.end();
   // Voice ID ended the owner's verified turn: it goes to Gemini now, so show Thinking at once
@@ -424,6 +443,7 @@ function liveTranscription(role: 'user' | 'model', text: string) {
   }
   liveCaption.body.textContent = ((liveCaption.body.textContent || '') + text).slice(-8000);
   messagesChanged();
+  if (role === 'user') instantSoon();
   if (role === 'model') lastReply = liveCaption.body.textContent;
 }
 
@@ -720,10 +740,10 @@ function showView(view: 'home' | 'chat') {
 }
 const okStatuses = new Set(['done', 'opened', 'sent', 'set', 'playing', 'calling', 'dialer_opened', 'saved']);
 /** Long jobs (website, research) that started in the background: shown as "working", not as an error. */
-const pendingStatuses = new Set(['started']);
+const pendingStatuses = new Set(['started', 'listening']);
 /** What the user sees for a result: the short user line when Android gave one, never the model's instructions. */
 const shown = (result: any) => String(result?.display || result?.message || '');
-const actionNames: Record<string, string> = { open_app: 'App', scan_document: 'Scan', search_youtube: 'YouTube', book_ride: 'Ride', order_food: 'Food', search_web: 'Web search', search_images: 'Images', whatsapp_message: 'WhatsApp', whatsapp_call: 'WhatsApp call', call: 'Phone call', send_sms: 'SMS', set_alarm: 'Alarm', set_reminder: 'Reminder', play_music: 'Music', torch: 'Torch', volume: 'Volume', ringer_mode: 'Sound mode', brightness: 'Brightness', battery: 'Battery', navigate: 'Maps', read_notifications: 'Notifications', open_settings: 'Settings', phone_control: 'Phone control', read_screen: 'Screen', tap: 'Tap', type_text: 'Typing', scroll: 'Scroll', remember: 'Memory', recall: 'Memory', conversation_mode: 'Conversation', forget: 'Memory', list_memories: 'Memory', set_persona: 'Persona', open_contact: 'Contact', open_dialer: 'Dialer', set_driving_mode: 'Driving mode', set_call_announce: 'Call announce', set_wake_word: 'Wake word', email: 'Email', save_routine: 'Routine', run_routine: 'Routine', list_routines: 'Routine', delete_routine: 'Routine', sleep: 'Sleep', set_timer: 'Timer', add_event: 'Calendar', make_document: 'Document', research_report: 'Research report', build_website: 'Website', list_documents: 'Documents', open_document: 'Document', share_document: 'Share', send_document: 'WhatsApp document', briefing: 'Briefing', missed_calls: 'Missed calls', care_reminder: 'Reminder', list_reminders: 'Reminder', delete_reminder: 'Reminder', reminder_done: 'Reminder', meeting_mode: 'Meeting mode', set_mode: 'Mode', resume_video: 'YouTube', answer_call: 'Call', reject_call: 'Call', silence_call: 'Call', who_is_calling: 'Call', reminder_skip: 'Reminder', health_check: 'Health check', self_report: 'Self-analysis', network_status: 'Internet', action_history: 'History', upcoming_events: 'Calendar', set_proactive: 'Alerts', set_style: 'Style', rename_routine: 'Routine', clock: 'Clock', copy_text: 'Copy', task: 'Task', check_link: 'Link safety', my_words: 'My words', set_language: 'Language', expense: 'Expense', suggestions: 'Suggestion' };
+const actionNames: Record<string, string> = { open_app: 'App', scan_document: 'Scan', search_youtube: 'YouTube', book_ride: 'Ride', order_food: 'Food', search_web: 'Web search', search_images: 'Images', whatsapp_message: 'WhatsApp', whatsapp_voice: 'WhatsApp voice', whatsapp_call: 'WhatsApp call', call: 'Phone call', send_sms: 'SMS', set_alarm: 'Alarm', set_reminder: 'Reminder', play_music: 'Music', torch: 'Torch', volume: 'Volume', ringer_mode: 'Sound mode', brightness: 'Brightness', battery: 'Battery', navigate: 'Maps', read_notifications: 'Notifications', open_settings: 'Settings', phone_control: 'Phone control', read_screen: 'Screen', tap: 'Tap', type_text: 'Typing', scroll: 'Scroll', remember: 'Memory', recall: 'Memory', conversation_mode: 'Conversation', forget: 'Memory', list_memories: 'Memory', set_persona: 'Persona', open_contact: 'Contact', open_dialer: 'Dialer', set_driving_mode: 'Driving mode', set_call_announce: 'Call announce', set_wake_word: 'Wake word', email: 'Email', save_routine: 'Routine', run_routine: 'Routine', list_routines: 'Routine', delete_routine: 'Routine', sleep: 'Sleep', set_timer: 'Timer', add_event: 'Calendar', make_document: 'Document', research_report: 'Research report', build_website: 'Website', list_documents: 'Documents', open_document: 'Document', share_document: 'Share', send_document: 'WhatsApp document', briefing: 'Briefing', missed_calls: 'Missed calls', care_reminder: 'Reminder', list_reminders: 'Reminder', delete_reminder: 'Reminder', reminder_done: 'Reminder', meeting_mode: 'Meeting mode', set_mode: 'Mode', resume_video: 'YouTube', answer_call: 'Call', reject_call: 'Call', silence_call: 'Call', who_is_calling: 'Call', reminder_skip: 'Reminder', health_check: 'Health check', self_report: 'Self-analysis', network_status: 'Internet', action_history: 'History', upcoming_events: 'Calendar', set_proactive: 'Alerts', set_style: 'Style', rename_routine: 'Routine', clock: 'Clock', copy_text: 'Copy', task: 'Task', check_link: 'Link safety', my_words: 'My words', set_language: 'Language', expense: 'Expense', suggestions: 'Suggestion' };
 /** A small result card in the chat for each phone action, marked done only when Android said so. */
 function appendAction(action: string, result: any) {
   const card = document.createElement('article'); const ok = okStatuses.has(result?.status), pending = pendingStatuses.has(result?.status);
@@ -733,7 +753,7 @@ function appendAction(action: string, result: any) {
   const mark = document.createElement('i'); mark.textContent = ok ? '✓' : pending ? '⏳' : result?.status === 'needs_confirmation' ? '?' : '!';
   card.append(mark, title, body); el('messages').appendChild(card); messagesChanged();
 }
-const onScreenConfirm = new Set(['whatsapp_message', 'whatsapp_call', 'call', 'send_sms', 'emergency', 'reply_message']);
+const onScreenConfirm = new Set(['whatsapp_message', 'whatsapp_voice', 'whatsapp_call', 'call', 'send_sms', 'emergency', 'reply_message']);
 Object.assign(actionNames, VISION_NAMES);
 const refreshAfter = new Set(['remember', 'forget', 'set_persona', 'set_driving_mode', 'set_call_announce', 'set_wake_word', 'save_routine', 'delete_routine']);
 /** Runs a typed command; a routine runs its saved steps one by one and stops at anything that needs the user. */
@@ -1610,7 +1630,7 @@ el('voice').onclick = () => {
     onVoiceUnclear: voiceUnclear,
     // Plain answers and answers after a phone action are counted apart, so a slow action does not look like slow voice.
     onReplyLatency: (ms, kind) => { if (ms >= 0 && ms < 60_000) { const m = kind === 'action' ? 'live_action_reply' : 'live_reply'; metric(m); metric(m + '_ms', ms); } },
-    connection: { createSocket: () => new MobileLiveTransport(bridge), voiceGate: voiceGateLink },
+    connection: { createSocket: () => new MobileLiveTransport(bridge), voiceGate: voiceGateLink, endsTurns: true },
     onStateChange: liveState, onTranscription: liveTranscription,
     onToolCall: (name, args, callback) => { if (name !== 'mobile_action') { callback({ status: 'unsupported', message: 'That tool is unavailable on mobile.' }); return; } markActivity(); toolsRunning++; system?.setFrameInput({ activity: 'thinking', emotion: 'thinking' }); void modelDispatch(name, args).then(result => { toolsRunning = Math.max(0, toolsRunning - 1); if (FAILED_COMPANION.has(String(result?.status))) companionErrorUntil = Date.now() + 3500; markActivity(); notice(shown(result)); const action = String((args as any)?.action || ''); appendAction(action, result); trackAction(action, args, String(result?.status || '')); const tone = emotions.fromAction(action, String(result?.status || '')); system?.setFrameInput({ emotion: AVATAR_EMOTION[tone] });
       // Gemini gets the tone to use and what is open/playing now, so follow-ups like "volume kam karo" or "Quran wali video chalao" need no extra questions.

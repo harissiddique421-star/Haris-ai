@@ -11,7 +11,7 @@ const OWNERS: Record<AgentName, string[]> = {
   planning: ['task'],
   security: ['check_link'],
   finance: ['expense'],
-  communication: ['whatsapp_message', 'whatsapp_call', 'call', 'send_sms', 'email', 'open_contact', 'open_dialer', 'read_notifications', 'answer_call', 'reject_call', 'silence_call', 'who_is_calling', 'missed_calls', 'set_call_announce', 'set_driving_mode', 'reply_message', 'emergency', 'emergency_contact', 'voice_note'],
+  communication: ['whatsapp_message', 'whatsapp_voice', 'whatsapp_call', 'call', 'send_sms', 'email', 'open_contact', 'open_dialer', 'read_notifications', 'answer_call', 'reject_call', 'silence_call', 'who_is_calling', 'missed_calls', 'set_call_announce', 'set_driving_mode', 'reply_message', 'emergency', 'emergency_contact', 'voice_note'],
   media: ['search_youtube', 'search_images', 'play_music', 'resume_video', 'media'],
   device: ['torch', 'volume', 'brightness', 'ringer_mode', 'battery', 'open_settings', 'set_alarm', 'set_timer', 'stop_timer', 'show_timers', 'show_alarms', 'dismiss_alarm', 'clock', 'open_app', 'navigate', 'book_ride', 'order_food', 'meeting_mode', 'sleep', 'set_wake_word'],
   accessibility: ['phone_control', 'read_screen', 'tap', 'type_text', 'scroll', 'copy_text'],
@@ -26,21 +26,21 @@ for (const [agent, actions] of Object.entries(OWNERS) as [AgentName, string[]][]
 export function agentFor(action: string): AgentName { return OWNER.get(action) ?? 'core'; }
 
 /** Actions that reach other people, change calls or remove data: only on the user's own words. */
-const HIGH_RISK = new Set(['set_autonomy', 'whatsapp_message', 'whatsapp_call', 'call', 'send_sms', 'email', 'answer_call', 'reject_call', 'forget', 'delete_reminder', 'delete_routine', 'emergency', 'emergency_contact', 'reply_message', 'send_document', 'screen_share']);
+const HIGH_RISK = new Set(['set_autonomy', 'whatsapp_message', 'whatsapp_voice', 'whatsapp_call', 'call', 'send_sms', 'email', 'answer_call', 'reject_call', 'forget', 'delete_reminder', 'delete_routine', 'emergency', 'emergency_contact', 'reply_message', 'send_document', 'screen_share']);
 /** Actions that change no screen: a routine can run the next step right away. */
 export const QUICK = new Set(['torch', 'volume', 'brightness', 'ringer_mode', 'battery', 'media', 'clock', 'remember', 'recall', 'conversation_mode', 'list_memories', 'note', 'set_alarm', 'set_timer', 'set_reminder', 'network_status', 'self_report', 'meeting_mode', 'missed_calls', 'who_is_calling', 'silence_call']);
 
 /** Actions that only read or answer: they never need an Assisted-mode question. */
 export const READ_ONLY = new Set(['check_link', 'document_question', 'suggestions', 'battery', 'clock', 'network_status', 'self_report', 'health_check', 'action_history', 'list_memories', 'list_reminders', 'list_routines', 'upcoming_events', 'recall', 'who_is_calling', 'missed_calls', 'read_notifications', 'read_screen', 'prayer_times', 'qibla', 'show_alarms', 'show_timers', 'briefing', 'search_web']);
 /** Actions the phone itself reads back to the user once (WhatsApp, calls, SMS, SOS, replies): never asked twice. */
-export const SELF_CONFIRMING = new Set(['whatsapp_message', 'whatsapp_call', 'call', 'send_sms', 'emergency', 'reply_message']);
+export const SELF_CONFIRMING = new Set(['whatsapp_message', 'whatsapp_voice', 'whatsapp_call', 'call', 'send_sms', 'emergency', 'reply_message']);
 export type Autonomy = 'assisted' | 'balanced' | 'maximum';
 export interface Policy { autonomy: Autonomy; paused: boolean; modulesOff?: AgentName[]; }
 const NOTE_READS = new Set(['find', 'list', 'pending']);
 function readOnly(action: string, args: any) {
   if (action === 'task') return true;
   if (action === 'expense') return /^(?:list|summary|total)$/.test(String(args?.command || 'add'));
-  return READ_ONLY.has(action) || (action === 'voice_note' && String(args?.command || 'latest') !== 'clear') || (action === 'note' && NOTE_READS.has(String(args?.command || 'save'))) || (action === 'visual_memory' && ['search', 'list'].includes(String(args?.mode || 'search')));
+  return READ_ONLY.has(action) || (action === 'voice_note' && !/^(?:clear|listen|play)$/.test(String(args?.command || 'latest'))) || (action === 'note' && NOTE_READS.has(String(args?.command || 'save'))) || (action === 'visual_memory' && ['search', 'list'].includes(String(args?.mode || 'search')));
 }
 /** Deleting a note removes the user's data, like forget, so it needs the user's own words too. */
 function highRisk(action: string, args: any) { return HIGH_RISK.has(action) || (action === 'note' && /^(?:delete|remove)$/.test(String(args?.command || ''))) || (action === 'visual_memory' && String(args?.mode || '') === 'delete'); }

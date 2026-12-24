@@ -7,7 +7,7 @@ const YES = new Set(['haan', 'han', 'hn', 'ha', 'haa', 'hanji', 'hnji', 'ji', 'j
 const FILL = new Set(['hai', 'he', 'h', 'do', 'de', 'dein', 'dena', 'kr', 'kar', 'msg', 'message', 'reply', 'it', 'please', 'plz', 'pls', 'yar', 'yr', 'yaar', 'friday', 'ahead', 'abhi', 'jaldi', 'na', 'bhai', 'call', 'karna']);
 const NO = new Set(['nahi', 'nahin', 'nai', 'ni', 'nhi', 'nh', 'no', 'nope', 'mat', 'ruko', 'ruk', 'cancel', 'rehne', 'stop', 'band']);
 /** Sending actions whose question the phone itself may answer with the user's yes. */
-export const CONFIRMABLE = new Set(['whatsapp_message', 'reply_message', 'send_sms', 'send_document', 'whatsapp_call', 'call', 'email']);
+export const CONFIRMABLE = new Set(['whatsapp_message', 'whatsapp_voice', 'reply_message', 'send_sms', 'send_document', 'whatsapp_call', 'call', 'email']);
 export const CONFIRM_MS = 110_000;
 
 const words = (t: string) => t.toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, ' ').split(/\s+/).filter(Boolean);
