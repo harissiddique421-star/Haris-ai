@@ -22,6 +22,8 @@ button.hud:active{transform:scale(.97)}
 .online[data-state=setup] .dot{background:#ffc35a;box-shadow:0 0 10px #ffc35a}.online[data-state=setup] small{color:#ffc35a}
 /* live call */
 .listening{font-family:var(--hud-font)}
+/* The call's canvas covers the screen so the globe's parts can fly in from the edges; the box is where the globe sits. */
+.call-canvas{position:absolute;inset:0;width:100%;height:100%;z-index:-1;pointer-events:none}
 .call-orb{width:min(86vw,46dvh,400px);aspect-ratio:450/474}
 .gear{width:calc(86*var(--u));display:grid;place-items:center;color:#a9dcff}
 .gear svg{width:calc(48*var(--u));height:calc(48*var(--u))}

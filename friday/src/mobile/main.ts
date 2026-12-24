@@ -442,6 +442,7 @@ function liveState(value: LiveState) {
   el('connection-pill').classList.toggle('live', active); renderHud();
   if (value === 'listening' && shareWhenLive) { shareWhenLive = false; if (!screenSharing) el('screen').click(); }
   if (value === 'disconnected') shareWhenLive = false;
+  callLink = value === 'connecting' ? 'connecting' : active ? 'on' : 'off'; callOrb?.link(callLink);
   if (active && !listeningMinimized) showListening(true); if (!active) { showListening(false); listeningMinimized = false; }
   el('presence').textContent = value === 'connecting' ? 'Connecting live…' : value === 'speaking' ? 'Speaking with you' : value === 'listening' ? 'Live · listening to you' : 'Here with you';
   // The face follows the conversation's tone, relaxing back to neutral after a quiet while.
@@ -500,7 +501,7 @@ app.innerHTML = `
   <div id="notice" class="notice" role="status"></div>
   <section id="listening" class="listening" hidden aria-label="Live call">
     <button id="listen-min" class="listen-min" aria-label="Show chat">Chat</button>
-    <canvas id="call-orb" class="call-orb" aria-hidden="true"></canvas>
+    <canvas id="call-canvas" class="call-canvas" aria-hidden="true"></canvas><div id="call-orb" class="call-orb"></div>
     <h2 id="listen-state">CONNECTING…</h2><p id="listen-hint">Say your command</p>
     <div class="wave-bars" id="wave-bars">${bars}${bars}</div>
     <div class="listen-tools"><button id="mic-toggle" aria-pressed="false">Mute</button><button id="camera" aria-pressed="false" hidden>Camera</button><button id="screen" aria-pressed="false" hidden>Share screen</button></div>
@@ -2035,6 +2036,8 @@ for (const group of COMMANDS) {
 let orb: Orb | null = null;
 /** The same orb on the Live call screen, where it moves with the voices. */
 let callOrb: Orb | null = null;
+/** Kept so a call that starts before the orb has loaded still shows its connecting animation. */
+let callLink: 'connecting' | 'on' | 'off' = 'off';
 const orbData = new Uint8Array(64);
 function voiceLevel() {
   const speaking = liveSession?.getState() === 'speaking', analyser = speaking ? liveSession?.outputAnalyser : liveSession?.inputAnalyser;
@@ -2042,7 +2045,7 @@ function voiceLevel() {
   analyser.getByteFrequencyData(orbData); let sum = 0; for (const v of orbData) sum += v;
   return Math.min(1, sum / (orbData.length * 255) * 2.4);
 }
-void import('./home/orb').then(m => { orb = new m.Orb(el<HTMLCanvasElement>('orb-canvas')); orb.source = voiceLevel; callOrb = new m.Orb(el<HTMLCanvasElement>('call-orb')); callOrb.source = voiceLevel; renderHud(); homeActive(); });
+void import('./home/orb').then(m => { orb = new m.Orb(el<HTMLCanvasElement>('orb-canvas')); orb.source = voiceLevel; callOrb = new m.Orb(el<HTMLCanvasElement>('call-canvas'), el('call-orb')); callOrb.source = voiceLevel; callOrb.link(callLink); renderHud(); homeActive(); });
 const homeSeen = () => foreground && !document.hidden && el('home-view').classList.contains('active') && el('listening').hidden && !document.querySelector('dialog[open]');
 /** The orb and the phone readings run only while the home screen can really be seen. */
 function homeActive() { if (homeSeen() && homeCentre() === 'orb') orb?.start(); else orb?.stop(); if (!el('listening').hidden && !document.hidden) callOrb?.start(); else callOrb?.stop(); }

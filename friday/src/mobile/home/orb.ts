@@ -10,6 +10,32 @@ const W = 450, H = 474, CX = 208, CY = 256, R = 126, TAU = Math.PI * 2;
 export type OrbMood = 'idle' | 'listening' | 'thinking' | 'speaking';
 const SPEED: Record<OrbMood, number> = { idle: 1, listening: 1.6, thinking: 3.2, speaking: 2.2 };
 
+/** How much of each part is showing. In a normal frame everything is whole. */
+export interface OrbLook { ring: number[]; ringAlpha: number[]; spin: number; body: number; grid: number; land: number; scatter: number; logo: number; logoSize: number; orbit: number; glow: number; beam: number; bracket: number; bracketAlpha: number; scan: number }
+const WHOLE: OrbLook = { ring: [1, 1, 1, 1], ringAlpha: [1, 1, 1, 1], spin: 0, body: 1, grid: 1, land: 1, scatter: 0, logo: 1, logoSize: 1, orbit: 1, glow: 1, beam: 1, bracket: 0, bracketAlpha: 0, scan: 0 };
+const clamp = (v: number) => Math.min(1, Math.max(0, v)), mix = (a: number, b: number, t: number) => a + (b - a) * t;
+const easeOut = (t: number) => 1 - (1 - clamp(t)) ** 3, overshoot = (t: number) => { const q = clamp(t) - 1; return 1 + 2.7 * q ** 3 + 1.7 * q * q; };
+/** Seconds from the call being connected until the globe is whole again. */
+export const LOCK_SECONDS = 1.6;
+/**
+ * A call connecting: rings fly in and land dots swarm for as long as it takes (t, seconds since it began). Once the
+ * call is up (u, seconds since then; 0 before) they snap into a globe and the F stamps on, however early that comes.
+ */
+export function assembling(t: number, u: number): OrbLook {
+  const lock = u > 0 ? easeOut(u / 0.38) : 0, arrive = (i: number) => t - 0.15 - (3 - i) * 0.42;
+  return {
+    ring: WHOLE.ring.map((_, i) => mix(mix(4.2, 1, overshoot(arrive(i) / 0.7)), 1, lock) + 0.12 * Math.sin(clamp(u / 0.5) * Math.PI)),
+    ringAlpha: WHOLE.ring.map((_, i) => Math.max(lock, clamp(arrive(i) / 0.3))),
+    spin: -7 * (1 - easeOut(t / 2.4)) + Math.min(t, 60) * 0.9,
+    scatter: u >= 0.38 ? 0 : mix(mix(1, 0.3, easeOut(t / 2.6)) + 0.05 * Math.sin(t * 3), 0, lock), land: Math.max(lock, easeOut(t / 0.8)),
+    body: lock, grid: mix(0.25 * easeOut((t - 1.4) / 0.8), 1, lock),
+    logo: u > 0 ? clamp((u - 0.3) / 0.16) : 0, logoSize: mix(3.4, 1, easeOut((u - 0.3) / 0.3)),
+    orbit: u > 0 ? easeOut((u - 0.65) / 0.5) : 0, beam: mix(0.35, 1, lock), glow: mix(0.5, 1, lock),
+    bracket: mix(mix(330, 214, easeOut((t - 0.4) / 1.6)), 158, u > 0 ? overshoot((u - 0.05) / 0.35) : 0),
+    bracketAlpha: 0.9 * (u > 0 ? 1 - easeOut((u - 0.6) / 0.5) : easeOut((t - 0.5) / 0.5)), scan: u > 0 ? 0 : easeOut((t - 0.5) / 0.5),
+  };
+}
+
 /** Points of land on the unit sphere. Longitudes thin out toward the poles so the dots stay evenly spaced. */
 export function landPoints(): Float32Array {
   const out: number[] = [];
@@ -32,11 +58,15 @@ export class Orb {
   private land = landPoints();
   private sprites: { rings: HTMLCanvasElement[]; rim: HTMLCanvasElement; logo: HTMLCanvasElement; halo: HTMLCanvasElement; beam: HTMLCanvasElement; spark: HTMLCanvasElement } | null = null;
   private motes = Array.from({ length: 22 }, (_, i) => ({ x: ((i * 61) % 100) / 100 - 0.5, y: ((i * 37) % 100) / 100, s: 0.5 + ((i * 17) % 10) / 14 }));
+  /** The connecting animation: seconds since it began, and since the call came up. */
+  private intro: { t: number; u: number; on: boolean } | null = null;
+  private ox = 0; private oy = 0;
   mood: OrbMood = 'idle';
   /** Current voice level, 0 to 1. */
   source: () => number = () => 0;
 
-  constructor(private canvas: HTMLCanvasElement) { this.ctx = canvas.getContext('2d')!; }
+  /** With a box, the globe is drawn where the box is and the canvas around it is room for parts to fly in. */
+  constructor(private canvas: HTMLCanvasElement, private box?: HTMLElement) { this.ctx = canvas.getContext('2d')!; }
 
   start() {
     if (this.running) return;
@@ -54,18 +84,29 @@ export class Orb {
   }
   stop() { this.running = false; cancelAnimationFrame(this.frame); }
 
+  /** The call's link: 'connecting' starts the assembly, 'on' completes it, 'off' drops it. */
+  link(state: 'connecting' | 'on' | 'off') {
+    if (state === 'connecting') { if (!this.intro || this.intro.on) this.intro = { t: 0, u: 0, on: false }; }
+    else if (state === 'on') { if (this.intro) this.intro.on = true; }
+    else this.intro = null;
+  }
+
   private step(dt: number) {
     const speed = SPEED[this.mood];
     this.time += dt * speed; this.turn += dt * 0.32 * speed;
     this.level += (Math.min(1, Math.max(0, this.source())) - this.level) * Math.min(1, dt * 12);
+    if (this.intro) { this.intro.t += dt; if (this.intro.on && (this.intro.u += dt) >= LOCK_SECONDS) this.intro = null; }
     for (const m of this.motes) { m.y += dt * 0.16 * m.s * speed; if (m.y > 1) m.y -= 1; }
   }
 
   /** Matches the canvas to its box; the sprites are redrawn only when the size changes. */
   private fit(): boolean {
-    const width = this.canvas.clientWidth; if (!width) return false;
-    const px = Math.round(width * Math.min(devicePixelRatio || 1, 2)), scale = px / W;
-    if (scale !== this.scale) { this.scale = scale; this.canvas.width = px; this.canvas.height = Math.round(H * scale); this.sprites = this.makeSprites(); }
+    const width = (this.box || this.canvas).clientWidth; if (!width) return false;
+    const dpr = Math.min(devicePixelRatio || 1, 2), px = Math.round(width * dpr), scale = px / W;
+    if (scale !== this.scale) { this.scale = scale; this.sprites = this.makeSprites(); }
+    const w = this.box ? Math.round(this.canvas.clientWidth * dpr) : px, h = this.box ? Math.round(this.canvas.clientHeight * dpr) : Math.round(H * scale);
+    if (this.canvas.width !== w || this.canvas.height !== h) { this.canvas.width = w; this.canvas.height = h; }
+    if (this.box) { this.ox = (this.box.offsetLeft - this.canvas.offsetLeft) * dpr; this.oy = (this.box.offsetTop - this.canvas.offsetTop) * dpr; }
     return true;
   }
   private sprite(w: number, h: number, paint: (c: CanvasRenderingContext2D) => void) {
@@ -117,16 +158,17 @@ export class Orb {
     const x = Math.cos(a) * (215 + grow), y = Math.sin(a) * (44 + grow * 0.6), t = -0.27;
     return [CX + 6 + x * Math.cos(t) - y * Math.sin(t), CY + 6 + x * Math.sin(t) + y * Math.cos(t)];
   }
-  private orbitHalf(front: boolean) {
+  private orbitHalf(front: boolean, alpha: number) {
+    if (alpha < 0.01) return;
     const c = this.ctx, from = front ? 0 : Math.PI;
     for (const [grow, width, color] of [[0, 9, '#1a7cff33'], [0, 3.4, '#48bcff'], [-9, 1.4, '#2f8fe6'], [6, 1, '#2f8fe699']] as const) {
-      c.beginPath(); c.lineWidth = width; c.strokeStyle = color;
+      c.globalAlpha = alpha; c.beginPath(); c.lineWidth = width; c.strokeStyle = color;
       for (let i = 0; i <= 28; i++) { const [x, y] = this.orbit(from + Math.PI * i / 28, grow); i ? c.lineTo(x, y) : c.moveTo(x, y); }
       c.stroke();
     }
     for (let i = 14; i >= 0; i--) {
       const a = (this.time * 0.9 - i * 0.045) % TAU, isFront = Math.sin(a) >= 0; if (isFront !== front) continue;
-      const [x, y] = this.orbit(a), size = i ? 14 - i * 0.7 : 34; c.globalAlpha = i ? 0.55 * (1 - i / 15) : 1;
+      const [x, y] = this.orbit(a), size = i ? 14 - i * 0.7 : 34; c.globalAlpha = (i ? 0.55 * (1 - i / 15) : 1) * alpha;
       c.drawImage(this.sprites!.spark, x - size / 2, y - size / 2, size, size);
     }
     c.globalAlpha = 1;
@@ -134,18 +176,19 @@ export class Orb {
 
   private draw() {
     const c = this.ctx, s = this.sprites!, k = this.scale, t = this.time, pulse = 0.5 + 0.5 * Math.sin(t * 1.9), lit = Math.min(1, this.level + pulse * 0.25);
-    c.setTransform(k, 0, 0, k, 0, 0); c.clearRect(0, 0, W, H);
+    const look = this.intro ? assembling(this.intro.t, this.intro.u) : WHOLE;
+    c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, this.canvas.width, this.canvas.height); c.setTransform(k, 0, 0, k, this.ox, this.oy);
     c.globalCompositeOperation = 'lighter';
     const at = (img: HTMLCanvasElement, x: number, y: number, grow = 1) => { const w = img.width / k * grow, h = img.height / k * grow; c.drawImage(img, x - w / 2, y - h / 2, w, h); };
-    c.globalAlpha = 0.55 + 0.45 * lit; at(s.halo, CX, CY, 1 + this.level * 0.12);
-    c.globalAlpha = 0.6 + 0.4 * lit; c.drawImage(s.beam, CX - 150, H - 130, 300, 130); c.globalAlpha = 1;
+    c.globalAlpha = (0.55 + 0.45 * lit) * look.glow; at(s.halo, CX, CY, 1 + this.level * 0.12);
+    c.globalAlpha = (0.6 + 0.4 * lit) * look.beam; c.drawImage(s.beam, CX - 150, H - 130, 300, 130); c.globalAlpha = 1;
     s.rings.forEach((ring, i) => {
-      c.save(); c.translate(CX, CY); c.rotate(t * [0.34, -0.22, 0.13, -0.08][i]); c.globalAlpha = [0.95, 0.8, 0.75, 0.6][i]; at(ring, 0, 0, 1 + this.level * 0.05 * (i + 1) / 2); c.restore();
+      c.save(); c.translate(CX, CY); c.rotate(t * [0.34, -0.22, 0.13, -0.08][i] + look.spin * [1, -0.8, 0.6, -0.45][i]); c.globalAlpha = [0.95, 0.8, 0.75, 0.6][i] * look.ringAlpha[i]; at(ring, 0, 0, look.ring[i] + this.level * 0.05 * (i + 1) / 2); c.restore();
     });
-    for (const m of this.motes) { c.globalAlpha = Math.sin(m.y * Math.PI) * 0.7; const size = 5 + m.s * 5; c.drawImage(s.spark, CX + m.x * (120 + m.y * 260) - size / 2, H - 20 - m.y * 330 - size / 2, size, size); }
-    c.globalAlpha = 1; this.orbitHalf(false);
+    for (const m of this.motes) { c.globalAlpha = Math.sin(m.y * Math.PI) * 0.7 * look.beam; const size = 5 + m.s * 5; c.drawImage(s.spark, CX + m.x * (120 + m.y * 260) - size / 2, H - 20 - m.y * 330 - size / 2, size, size); }
+    this.orbitHalf(false, look.orbit);
 
-    c.globalCompositeOperation = 'source-over'; at(s.rim, CX, CY, 1 + this.level * 0.035); c.globalCompositeOperation = 'lighter';
+    c.globalAlpha = look.body; c.globalCompositeOperation = 'source-over'; at(s.rim, CX, CY, 1 + this.level * 0.035); c.globalCompositeOperation = 'lighter';
     // Longitude and latitude lines, turning with the globe (tilted a little toward the viewer).
     const tilt = 0.32, ct = Math.cos(tilt), st = Math.sin(tilt), r = R - 4; c.lineWidth = 0.9; c.strokeStyle = '#3aa0ff66';
     c.beginPath();
@@ -164,22 +207,54 @@ export class Orb {
         const px = CX + q * Math.sin(lon) * r, py = CY - (y * ct - z * st) * r; pen ? c.lineTo(px, py) : c.moveTo(px, py); pen = true;
       }
     }
-    c.stroke();
+    c.globalAlpha = look.grid; c.stroke();
     // Land: bright dots on the near side in two strengths, dimmer toward the edge.
     const sin = Math.sin(this.turn), cos = Math.cos(this.turn), pts = this.land;
     for (const near of [false, true]) {
-      c.fillStyle = near ? '#a6e4ff' : '#3f9ff0'; c.globalAlpha = near ? 0.75 + 0.25 * lit : 0.7; c.beginPath();
+      c.fillStyle = near ? '#a6e4ff' : '#3f9ff0'; c.globalAlpha = (near ? 0.75 + 0.25 * lit : 0.7) * look.land; c.beginPath();
       for (let i = 0; i < pts.length; i += 3) {
         const x = pts[i] * cos + pts[i + 2] * sin, z0 = pts[i + 2] * cos - pts[i] * sin, y = pts[i + 1], z = y * st + z0 * ct;
         if (z <= 0.04 || (z > 0.45) !== near) continue;
-        const d = 1.6 + z * 2.6; c.rect(CX + x * r - d / 2, CY - (y * ct - z0 * st) * r - d / 2, d, d);
+        const d = 1.6 + z * 2.6; let px = x * r, py = -(y * ct - z0 * st) * r;
+        if (look.scatter) {
+          // Each dot has its own distance and swirl, taken from its index.
+          const q = (i * 0.2060113) % 1, a = look.scatter * (1.2 + q * 2.4), g = 1 + look.scatter * (0.5 + q * 3.2), ca = Math.cos(a) * g, sa = Math.sin(a) * g;
+          [px, py] = [px * ca - py * sa, px * sa + py * ca];
+        }
+        c.rect(CX + px - d / 2, CY + py - d / 2, d, d);
       }
       c.fill();
     }
-    c.globalAlpha = 1; c.globalCompositeOperation = 'source-over';
+    c.globalAlpha = look.body; c.globalCompositeOperation = 'source-over';
     // A dark centre keeps the F easy to read over the continents.
     const dark = c.createRadialGradient(CX, CY, 10, CX, CY, 98); dark.addColorStop(0, '#020a1eb8'); dark.addColorStop(0.6, '#020a1e70'); dark.addColorStop(1, '#020a1e00'); c.fillStyle = dark; c.beginPath(); c.arc(CX, CY, 98, 0, TAU); c.fill();
-    at(s.logo, CX + 3, CY + 3, 1 + this.level * 0.08 + pulse * 0.015);
-    c.globalCompositeOperation = 'lighter'; this.orbitHalf(true); c.globalCompositeOperation = 'source-over';
+    c.globalAlpha = look.logo; at(s.logo, CX + 3, CY + 3, look.logoSize + this.level * 0.08 + pulse * 0.015);
+    c.globalCompositeOperation = 'lighter'; this.orbitHalf(true, look.orbit);
+    if (this.intro) this.drawLock(look, this.intro.t, this.intro.u);
+    c.globalAlpha = 1; c.globalCompositeOperation = 'source-over';
+  }
+
+  /** Over the assembling globe: aiming brackets, a scan line, and the flash and shock wave as it locks. */
+  private drawLock(look: OrbLook, t: number, u: number) {
+    const c = this.ctx, d = look.bracket;
+    if (look.bracketAlpha > 0.01) {
+      c.strokeStyle = '#7fdcff'; c.lineWidth = 3; c.globalAlpha = look.bracketAlpha; c.beginPath();
+      for (const [x, y] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { c.moveTo(CX + x * d, CY + y * (d - 34)); c.lineTo(CX + x * d, CY + y * d); c.lineTo(CX + x * (d - 34), CY + y * d); }
+      c.stroke();
+    }
+    if (look.scan > 0.01) {
+      const y = Math.sin(t * 2.6) * R, w = Math.sqrt(R * R - y * y) + 26, g = c.createLinearGradient(CX - w, 0, CX + w, 0);
+      g.addColorStop(0, '#7fdcff00'); g.addColorStop(0.5, '#e6f8ff'); g.addColorStop(1, '#7fdcff00'); c.fillStyle = g;
+      c.globalAlpha = look.scan * 0.9; c.fillRect(CX - w, CY + y - 1.5, w * 2, 3); c.globalAlpha = look.scan * 0.15; c.fillRect(CX - w, CY + y - 16, w * 2, 32);
+    }
+    const q = u - 0.55; if (q <= 0) return;
+    if (q < 0.35) {
+      const g = c.createRadialGradient(CX, CY, 0, CX, CY, 300); g.addColorStop(0, '#ffffff'); g.addColorStop(0.25, '#8fdcff'); g.addColorStop(0.6, '#1f86ff66'); g.addColorStop(1, '#1f86ff00');
+      c.globalAlpha = 0.75 * (1 - q / 0.35); c.fillStyle = g; c.beginPath(); c.arc(CX, CY, 300, 0, TAU); c.fill();
+    }
+    const p = q / 0.9; if (p >= 1) return;
+    for (const [width, color, alpha] of [[21, '#1f86ff', 0.35], [7, '#7fdcff', 0.8], [2, '#ffffff', 1]] as const) {
+      c.globalAlpha = alpha * (1 - p); c.strokeStyle = color; c.lineWidth = width * (1 - p * 0.6); c.beginPath(); c.arc(CX, CY, R + easeOut(p) * 480, 0, TAU); c.stroke();
+    }
   }
 }
