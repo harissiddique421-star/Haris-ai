@@ -1,6 +1,10 @@
 import { AgenticSession } from './agentic';
 import { noteMatches, noteGroups, type Note } from './notes';
 import './mobile.css';
+import './home/home.css';
+import type { Orb } from './home/orb';
+import { hudIcon, topbarHtml, homeHtml, navHtml, TOOLS, COMMANDS, weatherLook, weatherSvg, zoneCity, ago, activityText, modeLook } from './home/hud';
+import homeStage from '../../branding/home/stage.webp';
 import { MyraaAudioSession, LIVE_MIC_CONSTRAINTS, LIVE_MIC_HIGHPASS_HZ, base64ArrayBuffer, type LiveState } from '../lib/audio';
 import { MobileLiveTransport, liveResume, liveMic } from './LiveTransport';
 import { voiceGroups, voiceLabel } from './voices';
@@ -32,7 +36,7 @@ import { OUTFITS, outfitById, outfitModelUrl, parseOutfitCommand, type OutfitId 
 import { ConfirmMemory } from './confirmYes';
 import { VISION_NAMES, visionMessage } from './vision';
 
-interface Bridge { consumeCheckin?(): boolean; setAssistant?(json: string): void; saveConversation?(json: string): void; requestPermission?(id: string): void; getState(): string; configure(json: string): void; checkConnection(json: string): void; chat(text: string, id: string): void; cancel(): void; startLive(id: string): void; endLive(): void; speak(text: string): void; stopSpeech(): void; clearHistory(): void; clearKey(): void; openSettings(): void; mobileAction(id: string, name: string, args: string): void; openFloatingSettings(): void; openAccessibilitySettings?(): void; openNotificationSettings?(): void; requestCamera?(): void; startScreenShare?(): void; startScreenShareByVoice?(): void; stopScreenShare?(): void; cancelMobileAction(id: string): void; consumeWake?(): boolean; nextLiveModel?(failed: string): string; liveModel?(): string; reconnectLive?(id: string): void; lifecycleStatus?(): string; guardianRecord?(): void; guardianDelete?(): void; wakeOptions?(json: string): void; wakeTest?(): void; patternState?(): string; patternSave?(a: string, b: string): string; patternVerify?(p: string): string; patternOptions?(json: string): string; patternRemove?(): string; patternDevice?(purpose: string): void; haptic?(): void; exportBackup?(): void; importBackup?(): void; companion?(state: string, emotion: string, level: number): void; voiceIdRegister?(): void; voiceIdAddSamples?(): void; voiceIdPcm?(b64: string): void; voiceIdPcmFailed?(why: string): void; voiceIdTest?(who: string): void; voiceIdDelete?(): void; voiceNotesClear?(): string; providerOptions?(json: string): string; providerTest?(): void; autonomyOptions?(level: string): string; moduleOptions?(module: string, on: boolean): string; activityHistory?(): string; voiceIdOptions?(json: string): void; voiceGateStart?(): string; voiceGateFeed?(id: number, pcm: string, ai: number): string; voiceGateStop?(id: number): void; voiceGateStatus?(): string; selfDevState?(): string; selfDevAction?(json: string): string; selfDevMetric?(kind: string, value: number): void; selfDevIdeas?(): void; updateState?(): string; updateCheck?(): void; updateDownload?(): void; updateInstall?(): void; updateOptions?(json: string): string; agentStep?(id: string, json: string): void; agentCancel?(): void; agentEar?(command: string, lang: string): string; agentOptions?(json: string): string; agentInstruction?(): string; agentSpeak?(text: string): void; consumeOrder?(): string; ordersList?(): string; ordersDelete?(id: string): string; protectState?(): string; protectOptions?(json: string): string; }
+interface Bridge { consumeCheckin?(): boolean; setAssistant?(json: string): void; saveConversation?(json: string): void; requestPermission?(id: string): void; getState(): string; configure(json: string): void; checkConnection(json: string): void; chat(text: string, id: string): void; cancel(): void; startLive(id: string): void; endLive(): void; speak(text: string): void; stopSpeech(): void; clearHistory(): void; clearKey(): void; openSettings(): void; mobileAction(id: string, name: string, args: string): void; openFloatingSettings(): void; openAccessibilitySettings?(): void; openNotificationSettings?(): void; requestCamera?(): void; startScreenShare?(): void; startScreenShareByVoice?(): void; stopScreenShare?(): void; cancelMobileAction(id: string): void; consumeWake?(): boolean; nextLiveModel?(failed: string): string; liveModel?(): string; reconnectLive?(id: string): void; lifecycleStatus?(): string; guardianRecord?(): void; guardianDelete?(): void; wakeOptions?(json: string): void; wakeTest?(): void; patternState?(): string; patternSave?(a: string, b: string): string; patternVerify?(p: string): string; patternOptions?(json: string): string; patternRemove?(): string; patternDevice?(purpose: string): void; haptic?(): void; exportBackup?(): void; importBackup?(): void; companion?(state: string, emotion: string, level: number): void; voiceIdRegister?(): void; voiceIdAddSamples?(): void; voiceIdPcm?(b64: string): void; voiceIdPcmFailed?(why: string): void; voiceIdTest?(who: string): void; voiceIdDelete?(): void; voiceNotesClear?(): string; providerOptions?(json: string): string; providerTest?(): void; autonomyOptions?(level: string): string; moduleOptions?(module: string, on: boolean): string; activityHistory?(): string; systemStats?(): string; weather?(city: string): void; voiceIdOptions?(json: string): void; voiceGateStart?(): string; voiceGateFeed?(id: number, pcm: string, ai: number): string; voiceGateStop?(id: number): void; voiceGateStatus?(): string; selfDevState?(): string; selfDevAction?(json: string): string; selfDevMetric?(kind: string, value: number): void; selfDevIdeas?(): void; updateState?(): string; updateCheck?(): void; updateDownload?(): void; updateInstall?(): void; updateOptions?(json: string): string; agentStep?(id: string, json: string): void; agentCancel?(): void; agentEar?(command: string, lang: string): string; agentOptions?(json: string): string; agentInstruction?(): string; agentSpeak?(text: string): void; consumeOrder?(): string; ordersList?(): string; ordersDelete?(id: string): string; protectState?(): string; protectOptions?(json: string): string; }
 declare global { interface Window { MyraaNative?: Bridge; MyraaEvents?: (event: any) => void; __mobileDiagnostics?: () => unknown; } }
 const bridge = window.MyraaNative;
 let state: any = bridge ? JSON.parse(bridge.getState()) : { history: [], model: 'gemini-3.5-flash', quality: 'low', language: 'hi-IN', keyConfigured: false };
@@ -51,7 +55,7 @@ function hasOutfit(id: OutfitId): Promise<boolean> {
 async function switchOutfit(id: OutfitId): Promise<string> {
   const outfit = outfitById(id)!;
   try { localStorage.setItem(OUTFIT_KEY, id); } catch { /* this session only */ }
-  if (system && 'setOutfit' in system) system.setOutfit(id); else void loadAvatar();
+  if (homeCentre() !== 'haris') setCentre('haris'); else if (system && 'setOutfit' in system) system.setOutfit(id); else void loadAvatar();
   return `Theek hai, ${outfit.label} pehen rahi hoon.`;
 }
 let generation = 0;
@@ -135,6 +139,11 @@ function voiceUnclear(kind: 'unclear' | 'low' | 'unknown' = 'unclear', score = -
     : '');
 }
 let fullBody = true;
+/** What stands in the middle of the home screen: the moving orb, or Haris AI in 3D. */
+let centreNow: 'orb' | 'haris' | '' = '';
+function homeCentre(): 'orb' | 'haris' { if (!centreNow) { try { centreNow = localStorage.getItem('friday.homeCentre') === 'haris' ? 'haris' : 'orb'; } catch { centreNow = 'orb'; } } return centreNow; }
+/** Screen Share was tapped before a call: share as soon as the call listens. */
+let shareWhenLive = false;
 let liveSession: MyraaAudioSession | null = null;
 let liveCaption: { role: string; body: HTMLElement } | null = null;
 function cancelMobileActions() { for (const [id, request] of actionRequests) { clearTimeout(request.timer); bridge?.cancelMobileAction(id); request.resolve({ status: 'cancelled', message: 'Action cancelled.' }); } actionRequests.clear(); }
@@ -306,7 +315,7 @@ function withHeard(args: any) {
 function showThinking(on: boolean) {
   if (thinkingTimer) { clearTimeout(thinkingTimer); thinkingTimer = null; }
   if (!liveSession || liveSession.getState() !== 'listening') return;
-  thinkingNow = on;
+  thinkingNow = on; renderHud();
   el('listen-state').textContent = on ? 'THINKING…' : 'LISTENING…';
   el('presence').textContent = on ? 'Thinking…' : 'Live · listening to you';
   system?.setFrameInput({ activity: on ? 'thinking' : 'listening', emotion: on ? 'thinking' : AVATAR_EMOTION[emotions.emotion] });
@@ -386,7 +395,9 @@ function liveState(value: LiveState) {
   el('listen-state').textContent = value === 'connecting' ? 'CONNECTING…' : value === 'speaking' ? 'SPEAKING…' : value === 'listening' ? 'LISTENING…' : '';
   el('listen-hint').textContent = value === 'speaking' ? 'Tap the red button to end the call' : liveMic.muted ? 'Microphone muted · tap Unmute to talk' : 'Say your command';
   el('connection-pill').textContent = active ? 'Live' : state.keyConfigured ? 'Ready' : 'Setup';
-  el('connection-pill').classList.toggle('live', active);
+  el('connection-pill').classList.toggle('live', active); renderHud();
+  if (value === 'listening' && shareWhenLive) { shareWhenLive = false; if (!screenSharing) el('screen').click(); }
+  if (value === 'disconnected') shareWhenLive = false;
   if (active && !listeningMinimized) showListening(true); if (!active) { showListening(false); listeningMinimized = false; }
   el('presence').textContent = value === 'connecting' ? 'Connecting live…' : value === 'speaking' ? 'Speaking with you' : value === 'listening' ? 'Live · listening to you' : 'Here with you';
   // The face follows the conversation's tone, relaxing back to neutral after a quiet while.
@@ -427,26 +438,13 @@ const icon = {
   calls: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h3l2 5-2.5 1.5a11 11 0 0 0 6 6L16 13l5 2v3a2 2 0 0 1-2 2A16 16 0 0 1 4 5a2 2 0 0 1 2-2z"/></svg>',
   torch: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3h8l-1 5H9zM9 8h6l-1 13h-4z"/><path d="M12 12v3"/></svg>',
   volume: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11"/></svg>',
-  gear: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/></svg>',
 };
 const bars = Array.from({ length: 23 }, (_, i) => `<i style="--h:${(0.3 + ((i * 7) % 10) / 13).toFixed(2)}"></i>`).join('');
 app.innerHTML = `
   <div id="boot" class="boot" aria-hidden="true"><div class="boot-ring"><img src="${fridayLogo}" alt=""></div><h1>FRIDAY <em>AI</em></h1><p class="boot-sub">PERSONAL AI ASSISTANT</p><p class="boot-tag">Smarter · Faster · Always with you</p><div class="boot-bar"><i></i></div><p class="boot-status">INITIALIZING SYSTEMS…</p><p class="boot-version" id="boot-version"></p></div>
-  <header class="topbar"><div class="brand"><img class="brand-logo" src="${fridayLogo}" alt="" width="38" height="38"><div>FRIDAY<small><i class="dot"></i><span id="status-line">Online</span></small></div></div><button id="driving-pill" class="pill driving" hidden aria-label="Driving mode is on. Tap to turn it off.">Driving</button><span id="connection-pill" class="pill">Ready</span><button id="settings" class="icon-button" aria-label="Open settings">${icon.gear}</button></header>
+  ${topbarHtml(hudIcon.gear)}
   <main>
-    <section id="home-view" class="view active" aria-label="Home">
-      <div class="greeting"><h1>Hello, <b id="hello-name">there</b>!</h1><p>I'm <b>Friday</b>, your personal AI assistant.</p></div>
-      <section class="portrait" aria-label="FRIDAY"><video id="camera-preview" class="camera-preview" playsinline muted hidden title="Tap to switch camera"></video><div class="halo"><i></i><i></i><i></i></div><div id="avatar"></div><div class="avatar-status" id="avatar-status" role="status">Loading…</div><span class="presence"><i></i> <span id="presence">Here with you</span></span><div class="gestures"><button id="wave">Wave</button><button id="sit">Sit</button><button id="stand">Stand</button><button id="happy">Smile</button><button id="view">Portrait</button></div></section>
-      <div class="quick-head"><span>«</span> Quick Actions <span>»</span></div>
-      <div class="quick-grid">
-        <button data-quick="whatsapp" class="q-whatsapp">${icon.whatsapp}<span>WhatsApp</span></button>
-        <button data-quick="youtube" class="q-youtube">${icon.youtube}<span>YouTube</span></button>
-        <button data-quick="calls" class="q-calls">${icon.calls}<span>Calls</span></button>
-        <button data-quick="torch" class="q-torch" aria-pressed="false">${icon.torch}<span>Torch</span></button>
-        <button data-quick="volume" class="q-volume">${icon.volume}<span>Volume</span></button>
-        <button data-quick="settings" class="q-settings">${icon.gear}<span>Settings</span></button>
-      </div>
-    </section>
+    ${homeHtml(icon, homeStage)}
     <section id="chat-view" class="view conversation" aria-label="Chat">
       <div class="section-heading"><span>CONVERSATION</span><button id="history-toggle">History</button></div>
       <div id="messages" role="log" aria-live="polite"></div>
@@ -457,13 +455,16 @@ app.innerHTML = `
   <div id="notice" class="notice" role="status"></div>
   <section id="listening" class="listening" hidden aria-label="Live call">
     <button id="listen-min" class="listen-min" aria-label="Show chat">Chat</button>
-    <div class="orb"><i></i><i></i><i></i><div class="orb-core">${icon.mic}</div><div class="orb-bars" id="orb-bars">${bars}</div></div>
+    <canvas id="call-orb" class="call-orb" aria-hidden="true"></canvas>
     <h2 id="listen-state">CONNECTING…</h2><p id="listen-hint">Say your command</p>
     <div class="wave-bars" id="wave-bars">${bars}${bars}</div>
     <div class="listen-tools"><button id="mic-toggle" aria-pressed="false">Mute</button><button id="camera" aria-pressed="false" hidden>Camera</button><button id="screen" aria-pressed="false" hidden>Share screen</button></div>
     <button id="listen-stop" class="listen-stop" aria-label="End call"><i></i></button>
   </section>
-  <nav class="bottom-nav" aria-label="Main"><button id="nav-chat" class="nav-item">${icon.chat}<span>Chat</span></button><button id="voice" class="ai-button" aria-label="Talk to FRIDAY" aria-pressed="false">${icon.wave}<span>AI</span></button><button id="nav-more" class="nav-item">${icon.more}<span>More</span></button></nav>
+  ${navHtml(icon)}
+  <dialog id="commands-panel" class="settings"><div class="settings-top"><span class="icon-button" style="visibility:hidden"></span><h2>Commands</h2><form method="dialog"><button class="icon-button" aria-label="Close commands">×</button></form></div>
+    <p class="group">MORE TOOLS</p><div id="tool-grid" class="sheet-grid"></div><div id="command-list"></div></dialog>
+  <dialog id="city-panel" class="city"><form method="dialog"><label>Kis shehar ka mausam dikhaun?<input id="city-name" maxlength="60" autocomplete="off" enterkeyhint="done"></label><small class="muted">Sirf shehar ka naam Open-Meteo ko jata hai, aapki location nahi.</small><button class="primary" value="save">Save</button><button value="cancel" type="button" id="city-cancel">Cancel</button></form></dialog>
   <dialog id="settings-panel" class="settings"><div class="settings-top"><button id="settings-back" class="icon-button" aria-label="Back">←</button><h2 id="settings-title">Settings</h2><form method="dialog"><button class="icon-button" aria-label="Close settings">×</button></form></div>
     <div class="settings-page" data-page="menu">
       <p class="group">ACCOUNT</p><div class="menu"><button data-go="personal"><b>Personal</b><small>Your name, Gemini key, models, language</small></button></div>
@@ -697,7 +698,7 @@ function toggleMic() {
 }
 function updateMicButton() { const b = el('mic-toggle'); b.textContent = liveMic.muted ? 'Unmute' : 'Mute'; b.setAttribute('aria-pressed', String(liveMic.muted)); if (liveActive()) el('listen-hint').textContent = liveMic.muted ? 'Microphone muted · tap Unmute to talk' : 'Say your command'; }
 function showListening(show: boolean) {
-  el('listening').hidden = !show;
+  el('listening').hidden = !show; homeActive();
   cancelAnimationFrame(meterFrame); meterFrame = 0;
   if (show) { lastMeterLevel = -1; meter(); }
 }
@@ -715,6 +716,7 @@ function showView(view: 'home' | 'chat') {
   el('home-view').classList.toggle('active', view === 'home'); el('chat-view').classList.toggle('active', view === 'chat');
   el('nav-chat').querySelector('span')!.textContent = view === 'chat' ? 'Home' : 'Chat';
   if (view === 'chat') el('messages').scrollTop = el('messages').scrollHeight;
+  homeActive();
 }
 const okStatuses = new Set(['done', 'opened', 'sent', 'set', 'playing', 'calling', 'dialer_opened', 'saved']);
 /** Long jobs (website, research) that started in the background: shown as "working", not as an error. */
@@ -821,7 +823,7 @@ function voiceIdLastCall(v: any) {
 function setAnnounce(change: Record<string, boolean>) { bridge?.setAssistant?.(JSON.stringify(change)); }
 function renderAssistant() {
   renderAnnounce(); renderWake(); renderVoiceId();
-  const a = state.assistant || {}; el('hello-name').textContent = a.name || 'there';
+  const a = state.assistant || {}; el('hello-name').textContent = a.name ? `Always Here For You, ${a.name}` : 'Always Here For You';
   const conv = a.conversation || {};
   el<HTMLSelectElement>('conversation-mode').value = normalizeMode(conv.mode);
   el<HTMLInputElement>('companion-checkin').checked = !!conv.checkin;
@@ -1193,6 +1195,7 @@ function hasModel(): Promise<boolean> {
  */
 async function loadAvatar() {
   const mine = ++generation; system?.dispose(); system = null;
+  if (homeCentre() !== 'haris') return; // The orb is showing: the 3D character is not loaded at all.
   el('avatar').querySelectorAll('canvas').forEach(c => c.remove());
   if (!el('avatar').querySelector('.friday-core')) showCore();
   // Let the first screen paint before a 3D scene is built (that work used to delay every start).
@@ -1291,6 +1294,7 @@ async function loadAvatar() {
   }
 }
 window.MyraaEvents = event => {
+  if (event.type === 'weather') { weatherEvent(event); return; }
   if (event.type === 'agent-step') { const p = agentSteps.get(String(event.id)); if (p) { agentSteps.delete(String(event.id)); if (event.ok) p.resolve(event); else p.reject(new Error(String(event.message || 'The brain did not answer.'))); } return; }
   if (event.type === 'agent-ear') {
     if (!agentSession) return;
@@ -1936,22 +1940,140 @@ el('task-cancel').onclick = () => { if (tasks.task && confirm('Cancel the runnin
 renderTasks();
 el('memory-clear').onclick = () => { if (confirm('Forget everything FRIDAY remembers about you? This cannot be undone.')) bridge?.setAssistant?.(JSON.stringify({ clearMemories: true })); };
 el('nav-chat').onclick = () => showView(el('chat-view').classList.contains('active') ? 'home' : 'chat');
-el('nav-more').onclick = () => el('settings').click();
+el('nav-more').onclick = () => openCommands();
 el('listen-stop').onclick = () => { stopVoice(); notice('Live voice ended.'); };
 el('mic-toggle').onclick = toggleMic;
 el('listen-min').onclick = () => { listeningMinimized = true; showListening(false); showView('chat'); };
 for (const button of document.querySelectorAll<HTMLButtonElement>('[data-quick]')) button.onclick = () => {
   const quick = button.dataset.quick!;
   if (quick === 'settings') { el('settings').click(); return; }
-  const args = quick === 'whatsapp' ? { action: 'open_app', app: 'WhatsApp' } : quick === 'youtube' ? { action: 'open_app', app: 'YouTube' } : quick === 'calls' ? { action: 'open_dialer' } : quick === 'torch' ? { action: 'torch', on: !torchOn } : { action: 'open_settings', page: 'volume' };
+  if (quick === 'more') { openCommands(); return; }
+  if (quick === 'automation') { void openSettingsPage('memory'); return; }
+  if (quick === 'control') { void openSettingsPage('permissions'); return; }
+  if (quick === 'research') { fillMessage('Research karo: '); return; }
+  if (quick === 'trading') { fillMessage('Aaj ke market rates batao: PSX KSE-100, dollar, sona aur Bitcoin, source aur waqt ke sath'); if (!busy) send(); return; }
+  if (quick === 'share') {
+    if (liveActive()) { el('screen').click(); return; }
+    shareWhenLive = true; notice('Pehle Live call shuru ho rahi hai, phir screen share hogi.'); el('voice').click(); return;
+  }
+  const args = quick === 'whatsapp' ? { action: 'open_app', app: 'WhatsApp' } : quick === 'youtube' ? { action: 'open_app', app: 'YouTube' } : quick === 'calls' ? { action: 'open_dialer' } : quick === 'camera' ? { action: 'open_app', app: 'Camera' }
+    : quick === 'vision' ? { action: 'camera_vision' } : quick === 'torch' ? { action: 'torch', on: !torchOn } : { action: 'open_settings', page: 'volume' };
   void runMobileAction('mobile_action', args).then(result => {
     if (quick === 'torch' && result?.status === 'done') { torchOn = !torchOn; button.setAttribute('aria-pressed', String(torchOn)); }
-    notice(result?.message || 'Done.');
+    notice(shown(result) || 'Done.'); renderRecent();
   });
 };
+// ---- Home screen: the orb, the phone's live numbers, weather and recent activity ----
+function openCommands() { el<HTMLDialogElement>('commands-panel').showModal(); }
+async function openSettingsPage(page: string) {
+  await (el('settings').onclick as any)?.();
+  if (el<HTMLDialogElement>('settings-panel').open) document.querySelector<HTMLButtonElement>(`#settings-panel [data-go="${page}"]`)?.click();
+}
+function fillMessage(text: string) { const input = el<HTMLTextAreaElement>('input'); showView('chat'); input.value = text; input.focus(); }
+for (const t of TOOLS) {
+  const b = document.createElement('button'), note = document.createElement('small'); note.textContent = t.note; b.append(t.label, note);
+  b.onclick = () => { el<HTMLDialogElement>('commands-panel').close(); void runMobileAction('mobile_action', t.args).then(result => { notice(shown(result) || 'Done.'); renderRecent(); }); };
+  el('tool-grid').append(b);
+}
+for (const group of COMMANDS) {
+  const title = document.createElement('p'), box = document.createElement('div'); title.className = 'group'; title.textContent = group.title; box.className = 'menu phrases';
+  for (const text of group.items) { const b = document.createElement('button'); b.textContent = text; b.onclick = () => { el<HTMLDialogElement>('commands-panel').close(); fillMessage(text); }; box.append(b); }
+  el('command-list').append(title, box);
+}
+/** Loaded as its own file: the build scrambles this main file, and the orb's drawing loop has to stay fast. */
+let orb: Orb | null = null;
+/** The same orb on the Live call screen, where it moves with the voices. */
+let callOrb: Orb | null = null;
+const orbData = new Uint8Array(64);
+function voiceLevel() {
+  const speaking = liveSession?.getState() === 'speaking', analyser = speaking ? liveSession?.outputAnalyser : liveSession?.inputAnalyser;
+  if (!analyser || (liveMic.muted && !speaking)) return 0;
+  analyser.getByteFrequencyData(orbData); let sum = 0; for (const v of orbData) sum += v;
+  return Math.min(1, sum / (orbData.length * 255) * 2.4);
+}
+void import('./home/orb').then(m => { orb = new m.Orb(el<HTMLCanvasElement>('orb-canvas')); orb.source = voiceLevel; callOrb = new m.Orb(el<HTMLCanvasElement>('call-orb')); callOrb.source = voiceLevel; renderHud(); homeActive(); });
+const homeSeen = () => foreground && !document.hidden && el('home-view').classList.contains('active') && el('listening').hidden && !document.querySelector('dialog[open]');
+/** The orb and the phone readings run only while the home screen can really be seen. */
+function homeActive() { if (homeSeen() && homeCentre() === 'orb') orb?.start(); else orb?.stop(); if (!el('listening').hidden && !document.hidden) callOrb?.start(); else callOrb?.stop(); }
+function setCentre(centre: 'orb' | 'haris') {
+  try { localStorage.setItem('friday.homeCentre', centre); } catch { /* this session only */ }
+  centreNow = centre; el('stage').dataset.centre = centre; homeActive(); void loadAvatar();
+}
+el('stage').dataset.centre = homeCentre();
+el('orb-tap').onclick = () => setCentre('haris');
+el('show-orb').onclick = () => setCentre('orb');
+el('system-card').onclick = () => { showView('chat'); append('user', 'Health check'); void runTyped({ action: 'health_check' }); };
+el('log-card').onclick = () => void openSettingsPage('command');
+el('recent-all').onclick = () => void openSettingsPage('command');
+el('mode-card').onclick = () => void openSettingsPage('assistant').then(() => el('autonomy-level').scrollIntoView({ block: 'center' }));
+el('listen-panel').onclick = () => { if (liveActive()) { listeningMinimized = false; showListening(true); } else el('voice').click(); };
+function renderStats() {
+  let s: any = {}; try { s = JSON.parse(bridge?.systemStats?.() || '{}'); } catch { /* shown as unknown */ }
+  const set = (id: string, value: unknown, unit: string, part: number, hot = false) => {
+    const known = typeof value === 'number', row = el('stat-' + id); row.querySelector('b')!.textContent = known ? value + unit : '—';
+    row.style.setProperty('--v', String(known ? Math.max(0, Math.min(1, part)) : 0)); row.classList.toggle('hot', known && hot);
+  };
+  set('cpu', s.cpu, '%', s.cpu / 100); set('ram', s.ram, '%', s.ram / 100, s.ram >= 92);
+  set('battery', s.battery, s.charging ? '% ⚡' : '%', s.battery / 100, s.battery <= 15 && !s.charging); set('temp', s.temp, '°C', s.temp / 60, s.temp >= 42);
+}
+function renderRecent() {
+  let items: any[] = []; try { items = JSON.parse(bridge?.activityHistory?.() || '{}').history || []; } catch { /* none */ }
+  const list = el('recent-list'); list.replaceChildren();
+  for (const e of items.slice(0, 4)) {
+    const action = String(e.action || ''), li = document.createElement('li'), text = document.createElement('span'), time = document.createElement('time');
+    const kind = /whatsapp|voice_note/.test(action) ? 'wa' : /youtube|video/.test(action) ? 'yt' : /call|dialer/.test(action) ? 'call' : '';
+    li.className = kind ? 'ok-' + kind : '';
+    li.innerHTML = kind === 'wa' ? icon.whatsapp : kind === 'yt' ? icon.youtube : kind === 'call' ? icon.calls : /music|media/.test(action) ? hudIcon.music : /sms|message|email/.test(action) ? hudIcon.message : /vision|image|video|document/.test(action) ? hudIcon.vision : hudIcon.bolt;
+    text.textContent = activityText(actionNames[action] || action.replace(/_/g, ' '), action, String(e.status || '')); time.textContent = ago(e); li.append(text, time); list.append(li);
+  }
+  if (!items.length) { const li = document.createElement('li'); li.className = 'none'; li.textContent = 'Abhi koi activity nahi. FRIDAY ke kaam yahan nazar aayenge.'; list.append(li); }
+}
+/** The status texts: only what is really on, connected and allowed. */
+function renderHud() {
+  if (orb && callOrb) orb.mood = callOrb.mood = !liveActive() ? 'idle' : liveSession?.getState() === 'speaking' ? 'speaking' : thinkingNow ? 'thinking' : 'listening';
+  const live = liveActive(), online = navigator.onLine !== false, wake = state.wake || {};
+  el('status-line').textContent = !online ? 'Offline' : live ? 'Live' : state.keyConfigured ? 'Online' : 'Setup';
+  (document.querySelector('.online') as HTMLElement).dataset.state = !online ? 'off' : state.keyConfigured ? 'on' : 'setup';
+  el('listen-panel').classList.toggle('live', live);
+  el('wake-hint').textContent = live ? 'Tap to open the call' : wake.on && wake.running ? '“Hey Friday”' : 'Tap to talk';
+  const [mode, level] = modeLook(state.autonomy); el('mode-name').textContent = mode; el('mode-level').textContent = level;
+  const need = moduleHealth(state, orchestrator.stats).filter(row => row.health === 'warn').length;
+  const lines: [string, boolean][] = [[state.keyConfigured ? 'Voice Ready' : 'Gemini Key Missing', !!state.keyConfigured], [online ? 'System Online' : 'No Internet', online], need ? [`${need} Need Attention`, false] : ['All Systems OK', true]];
+  el('log-list').replaceChildren(...lines.map(([text, ok]) => { const li = document.createElement('li'); li.textContent = text; if (!ok) li.className = 'warn'; return li; }));
+}
+const WEATHER_KEY = 'friday.weather', CITY_KEY = 'friday.weatherCity', WEATHER_FRESH_MS = 30 * 60_000;
+function weatherCity() { try { return localStorage.getItem(CITY_KEY) || zoneCity(Intl.DateTimeFormat().resolvedOptions().timeZone || ''); } catch { return 'Karachi'; } }
+let weatherAskedAt = 0;
+function renderWeather() {
+  let w: any = null; try { w = JSON.parse(localStorage.getItem(WEATHER_KEY) || 'null'); } catch { /* ask again */ }
+  const city = weatherCity(), age = w && w.asked === city ? Date.now() - w.at : Infinity;
+  if (age > WEATHER_FRESH_MS && Date.now() - weatherAskedAt > 60_000 && navigator.onLine !== false) { weatherAskedAt = Date.now(); bridge?.weather?.(city); }
+  // Older than three hours is not "now" any more.
+  if (age > 3 * 3_600_000) { el('weather-icon').innerHTML = ''; el('weather-temp').textContent = '—'; el('weather-city').textContent = city; if (el('weather-text').textContent !== 'Not found') el('weather-text').textContent = navigator.onLine === false ? 'No internet' : 'Loading…'; return; }
+  const look = weatherLook(w.code); el('weather-icon').innerHTML = weatherSvg(look.kind, w.day);
+  el('weather-temp').textContent = `${w.temp}°C`; el('weather-city').textContent = w.city; el('weather-text').textContent = look.text;
+}
+function weatherEvent(event: any) {
+  if (!event.ok) { el('weather-text').textContent = event.reason === 'not_found' ? 'Not found' : 'Not available'; return; }
+  try { localStorage.setItem(WEATHER_KEY, JSON.stringify({ asked: weatherCity(), at: Date.now(), city: event.city, temp: event.temp, code: event.code, day: event.day })); } catch { /* shown next time */ }
+  renderWeather();
+}
+el('weather-card').onclick = () => { el<HTMLInputElement>('city-name').value = weatherCity(); el<HTMLDialogElement>('city-panel').returnValue = ''; el<HTMLDialogElement>('city-panel').showModal(); };
+el('city-cancel').onclick = () => el<HTMLDialogElement>('city-panel').close('');
+el('city-panel').addEventListener('close', () => {
+  const city = el<HTMLInputElement>('city-name').value.trim().slice(0, 60); if (el<HTMLDialogElement>('city-panel').returnValue !== 'save' || !city) return;
+  try { localStorage.setItem(CITY_KEY, city); localStorage.removeItem(WEATHER_KEY); } catch { /* this session only */ }
+  weatherAskedAt = 0; el('weather-text').textContent = 'Loading…'; renderWeather();
+});
+let homeTicks = 0;
+function homeTick() { homeActive(); if (!homeSeen()) return; renderStats(); if (homeTicks++ % 6 === 0) { refreshHudState(); renderRecent(); renderWeather(); } }
+function refreshHudState() { if (bridge) try { const now = JSON.parse(bridge.getState()); state.wake = now.wake; state.autonomy = now.autonomy; state.keyConfigured = now.keyConfigured; } catch { /* keep the last */ } renderHud(); }
+setInterval(homeTick, 4000);
+for (const id of ['settings-panel', 'commands-panel', 'city-panel']) el(id).addEventListener('close', () => { homeTicks = 0; homeTick(); });
+for (const type of ['online', 'offline']) window.addEventListener(type, () => renderHud());
 const resize = new ResizeObserver(() => { const box = el('avatar').getBoundingClientRect(); system?.resize(box.width, box.height); if (fullBody) system?.frameFullBody(); }); resize.observe(el('avatar'));
 el('avatar').onpointermove = event => { const box = el('avatar').getBoundingClientRect(); system?.setPointer((event.clientX - box.left) / box.width * 2 - 1, 1 - (event.clientY - box.top) / box.height * 2); };
-document.addEventListener('visibilitychange', () => { if (document.hidden) { if (!backgroundLive && !permissionPrompt) stopVoice(); system?.stop(); bridge?.stopSpeech(); } else system?.start(); });
+document.addEventListener('visibilitychange', () => { homeActive(); if (document.hidden) { if (!backgroundLive && !permissionPrompt) stopVoice(); system?.stop(); bridge?.stopSpeech(); } else system?.start(); });
 window.addEventListener('myraa:lifecycle', event => { foreground = !!(event as CustomEvent).detail?.active; permissionPrompt = !!(event as CustomEvent).detail?.permissionPrompt; backgroundLive = !!(event as CustomEvent).detail?.backgroundLive; if (!foreground && !backgroundLive && !(event as CustomEvent).detail?.permissionPrompt) stopVoice(); if (foreground) system?.start(); else { system?.stop(); bridge?.stopSpeech(); } });
 window.addEventListener('myraa:stop-live', () => { const agentic = !!agentSession; stopVoice(); notice(agentic ? 'Agentic mode stopped.' : 'Live call stopped.'); });
 // Say so right away when the network drops instead of staying silent.
@@ -1976,7 +2098,7 @@ async function checkinTalk() {
 }
 if (bridge?.consumeWake?.()) setTimeout(() => void wakeUp(), 400); else if (takeOrder()) { /* the order starts the voice session */ } else if (bridge?.consumeCheckin?.()) setTimeout(() => void checkinTalk(), 400); else setTimeout(() => void appGate(), 500);
 window.addEventListener('myraa:lifecycle', event => { if ((event as CustomEvent).detail?.active) { setTimeout(() => void appGate(), 300); takeOrder(); renderOrders(); } });
-renderHistory(); refreshSettings(); void loadAvatar();
+renderHistory(); refreshSettings(); void loadAvatar(); homeTick();
 el('boot-version').textContent = 'v' + (state.version || '1.0');
 el('connection-pill').textContent = state.keyConfigured ? 'Ready' : 'Setup';
 (window as any).__fridayReady = true;

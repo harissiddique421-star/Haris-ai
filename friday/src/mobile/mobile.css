@@ -135,16 +135,6 @@ main{flex:1;position:relative}
   background:radial-gradient(80% 55% at 50% 38%,#0f2a6bee 0%,#050a18f7 70%);--level:0}
 .listening[hidden]{display:none}
 .listen-min{position:absolute;top:18px;right:18px;font-size:12px;padding:8px 14px}
-.orb{position:relative;width:min(78vw,320px);aspect-ratio:1;display:grid;place-items:center}
-.orb>i{position:absolute;inset:0;border-radius:50%;border:2px solid #2e9bff66;box-shadow:0 0 30px #2e9bff55}
-.orb>i:nth-child(2){inset:10%;border-color:#8a5cff88;border-style:dashed;animation:turn 12s linear infinite;will-change:transform}
-.orb>i:nth-child(3){inset:20%;border-color:#38e1ffaa;transform:scale(calc(1 + var(--level) * .12));transition:transform .08s}
-.orb-core{width:34%;aspect-ratio:1;border-radius:50%;display:grid;place-items:center;background:radial-gradient(circle,#1c4fd1,#0a1d55);box-shadow:0 0 45px #38e1ffaa;color:#fff;transform:scale(calc(1 + var(--level) * .1));transition:transform .08s}
-.orb-core svg{width:44%;height:44%}
-.orb-bars{position:absolute;inset:0;display:flex;align-items:center;justify-content:space-between;padding:0 2%;pointer-events:none}
-/* Voice bars grow with transform (no page layout per frame); the visible height is the same as before. */
-.orb-bars i{width:3px;border-radius:3px;background:var(--cyan);height:76px;transform:scaleY(calc((6 + var(--level) * 70 * var(--h)) / 76));opacity:.8;box-shadow:0 0 6px var(--cyan)}
-.orb-bars i:nth-child(n+6):nth-child(-n+18){visibility:hidden}
 .listening h2{margin:16px 0 0;font-size:26px;letter-spacing:3px;color:var(--cyan);text-shadow:0 0 14px #38e1ff88}
 .listening p{margin:0;color:#cfe0ff}
 .wave-bars{display:flex;gap:3px;align-items:center;height:60px;margin:10px 0}

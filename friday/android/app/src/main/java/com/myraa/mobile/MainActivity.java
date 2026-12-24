@@ -84,7 +84,7 @@ public class MainActivity extends Activity {
 
   /** True while this phone has no valid activation key: only the activation screen runs. */
   private boolean activationLocked;
-  static final String VERSION = "1.0.0-rc.64";
+  static final String VERSION = "1.0.0-rc.65";
   @Override public void onCreate(Bundle saved) {
     super.onCreate(saved);
     SelfDevelopment.start(this, VERSION);
@@ -604,6 +604,13 @@ public class MainActivity extends Activity {
     @JavascriptInterface public String moduleOptions(String module, boolean on) { return Autonomy.setModule(MainActivity.this, module == null ? "" : module, on).toString(); }
     /** Command Center: recent phone actions (time, action, result; no message text or numbers), newest first. */
     @JavascriptInterface public String activityHistory() { return Diagnostics.history(50).toString(); }
+    /** Home screen: processor, memory, battery and battery temperature (only what Android shares). */
+    @JavascriptInterface public String systemStats() { return HomeStats.read(MainActivity.this).toString(); }
+    /** Home screen: current weather for a city name; the answer comes back as a "weather" event. */
+    @JavascriptInterface public void weather(String city) {
+      String name = city == null ? "" : city.trim(); if (name.isEmpty() || name.length() > 60) return;
+      memoryNetwork.execute(() -> emit(HomeStats.weather(name)));
+    }
     /** Settings: assisted, balanced, maximum, pause or resume. Returns the autonomy state. */
     @JavascriptInterface public String autonomyOptions(String level) { JSONObject r = Autonomy.apply(MainActivity.this, level); JSONObject a = r.optJSONObject("autonomy"); return (a == null ? Autonomy.state(MainActivity.this) : a).toString(); }
     @JavascriptInterface public void cancel() {

@@ -216,6 +216,21 @@ and FRIDAY never starts a share or a call by itself. Some phone makers (Xiaomi,
 Oppo, Vivo, Samsung "deep sleep") stop background apps more aggressively. Allow
 FRIDAY to run unrestricted in battery settings for the best results.
 
+## Holographic home screen (rc.65)
+
+The home screen follows the owner's design: a moving orb over a platform, glass panels, ten quick actions, recent
+activity and AI tools (`src/mobile/home`). Tap the orb to show Haris AI in 3D, and "Orb" to go back; the 3D model is
+loaded only when she is chosen. The orb (one 2D canvas, about 30 fps) and the readings stop when the screen is hidden.
+
+- **System panel** (`HomeStats`): memory, battery and battery temperature come from Android. Android does not give
+  apps the total processor load, so CPU is how fast the cores run between their slowest and fastest speed. A value
+  the phone does not share shows a dash.
+- **Weather**: Open-Meteo, for the city of the phone's time zone until you tap the card and choose one. Only the city
+  name is sent, never the location. It refreshes at most every 30 minutes while the home screen is open.
+- **Screen Share** starts a Live call first when none is running. **Trading** asks FRIDAY for market rates; she does
+  not buy or sell anything.
+- Tested in a desktop browser with a simulated phone bridge and with unit tests, not yet on a phone.
+
 ## Unlock by voice (rc.49)
 
 "FRIDAY, unlock my phone and open YouTube" (also WhatsApp, Chrome, Maps,
