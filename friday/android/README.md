@@ -231,6 +231,37 @@ loaded only when she is chosen. The orb (one 2D canvas, about 30 fps) and the re
   not buy or sell anything.
 - Tested in a desktop browser with a simulated phone bridge and with unit tests, not yet on a phone.
 
+## Faster replies and WhatsApp voice messages (rc.66)
+
+**Speed**
+
+- **The turn ends sooner.** The default quiet time after the user stops is 500 ms instead of 600, the shortest Google
+  recommends. Without Voice ID the phone now also tells Gemini that the turn is over (`audioStreamEnd`); before, in a
+  noisy room, Gemini's own quiet time only started after the phone's, up to 0.6 s later.
+- **Instant commands** (`src/mobile/instant.ts`). Torch, volume, next/previous song, home, back and "YouTube kholo" run on
+  the phone about 0.15 s after their transcript arrives, without waiting for Gemini to call the tool. Roman Urdu, Urdu and
+  Hindi script are understood. Only a whole sentence that can be undone counts; messages, calls and anything with a second
+  part go the usual way. When Gemini asks for the same action it gets the phone's result, so nothing runs twice.
+- **Results are spoken at once.** Gemini 3.8 Live runs functions in the background; the phone marks its results INTERRUPT.
+- **Typed chat** asks for low thinking (Gemini 3 and newer), and quick commands are answered in a few words.
+- **Models Google switched off on 17 November 2026 are gone**: the two preview Live models and the 2.5 speech models. Agentic
+  mode's Gemini voice uses `gemini-3.8-flash-lite-tts`, then `gemini-3.8-flash-tts`.
+
+**WhatsApp voice notes**
+
+- **Hear one**: "Ali ki voice suno". WhatsApp keeps voice notes in storage no other app can read, so with the phone control
+  switch (Accessibility) on, FRIDAY opens the chat, checks that its title is that contact, holds the newest voice note they
+  sent, presses Share and picks herself. Gemini writes it down and she says what it was about. "Ali ki voice sunao" plays it
+  aloud instead. Opening the chat shows the sender it was read. If a button is not found she stops and says so.
+- **Send one**: "Ali ko voice message bhejo ke main raaste mein hoon". She reads back the name and words once, and after a yes
+  speaks them (Gemini speech, FRIDAY's voice, up to 600 letters), saves a small .m4a and sends it through WhatsApp's share
+  screen. WhatsApp shows it as an audio file, not with the microphone icon of a recording. The file is deleted after 15 minutes.
+- Group chats are not supported. The labels follow WhatsApp in English, Urdu and Hindi.
+
+**Checked**: unit tests, the Voice ID checks on recorded speech (a short command's turn ends 0.47 s after the last word, 0.54 s
+with people talking behind), and a browser run with a simulated Live connection. **Not checked**: a real phone, a real WhatsApp
+screen, or Google's servers with a key.
+
 ## Unlock by voice (rc.49)
 
 "FRIDAY, unlock my phone and open YouTube" (also WhatsApp, Chrome, Maps,

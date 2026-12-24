@@ -34,7 +34,8 @@ final class GeminiVoice {
 
   static final int RATE=24000;
   /** TTS models tried in order; a model this key cannot use is skipped for the rest of the session. */
-  static final String[] MODELS={"gemini-2.5-flash-preview-tts","gemini-2.5-flash-tts","gemini-2.5-pro-preview-tts"};
+  // Google switched the 2.5 and 3.1 preview speech models off on 17 November 2026; the light model starts speaking sooner.
+  static final String[] MODELS={"gemini-3.8-flash-lite-tts","gemini-3.8-flash-tts"};
   /** A piece that takes longer than this to make is given up and the phone's voice speaks the rest. */
   static final int PIECE_TIMEOUT_MS=15000;
 
@@ -53,6 +54,18 @@ final class GeminiVoice {
     List<String> pieces=pieces(text);
     if(pieces.isEmpty()){events.finished(true);return;}
     player.execute(()->play(g,pieces,voice,style,events));
+  }
+
+  /** The words as one 24 kHz PCM recording (for a WhatsApp voice message). Call it off the main thread. */
+  byte[] record(String text,String voice,String style) throws Exception{
+    List<Future<byte[]>> made=new ArrayList<>();
+    for(String p:pieces(text))made.add(maker.submit(()->make(p,voice,style)));
+    if(made.isEmpty())throw new IllegalArgumentException("nothing to say");
+    ByteArrayOutputStream out=new ByteArrayOutputStream();
+    try{for(Future<byte[]> f:made){byte[] b=f.get(PIECE_TIMEOUT_MS*2L,TimeUnit.MILLISECONDS);out.write(b,0,b.length);}}
+    catch(java.util.concurrent.ExecutionException e){throw e.getCause() instanceof Exception?(Exception)e.getCause():e;}
+    finally{for(Future<byte[]> f:made)f.cancel(true);}
+    return out.toByteArray();
   }
 
   void stop(){generation.incrementAndGet();stopTrack();}
@@ -119,7 +132,7 @@ final class GeminiVoice {
     if(key==null||key.isEmpty())throw new IllegalStateException("no Gemini key");
     Exception last=null;
     for(int m=modelIndex;m<MODELS.length;m++){
-      try{byte[] pcm=request(MODELS[m],key,text,voice,style);if(m!=modelIndex)modelIndex=m;return pcm;}
+      try{byte[] pcm=speech(MODELS[m],key,text,voice,style);if(m!=modelIndex)modelIndex=m;return pcm;}
       catch(GeminiAccess.Failure f){
         last=f;
         if(f.status==404||f.status==400&&String.valueOf(f.getMessage()).toLowerCase(java.util.Locale.ROOT).contains("model")){ControlLog.i("agentic voice: "+MODELS[m]+" not available, trying the next");modelIndex=m+1;continue;}
@@ -129,12 +142,19 @@ final class GeminiVoice {
     throw last==null?new IllegalStateException("no TTS model"):last;
   }
 
-  private static byte[] request(String model,String key,String text,String voice,String style) throws Exception{
-    String said=style==null||style.isEmpty()?text:style+": "+text;
+  /** Google names the voice in two ways in its documentation; the older one is tried once when the newer is refused. */
+  private volatile boolean olderVoiceField;
+  private byte[] speech(String model,String key,String text,String voice,String style) throws Exception{
+    if(!olderVoiceField)try{return request(model,key,text,new JSONObject().put("voice",voice),style);}
+    catch(GeminiAccess.Failure f){if(f.status!=400)throw f;}
+    byte[] pcm=request(model,key,text,new JSONObject().put("prebuiltVoiceConfig",new JSONObject().put("voiceName",voice)),style);
+    olderVoiceField=true;return pcm;
+  }
+  private static byte[] request(String model,String key,String text,JSONObject voice,String style) throws Exception{
     JSONObject body=new JSONObject()
-      .put("contents",new JSONArray().put(new JSONObject().put("role","user").put("parts",new JSONArray().put(new JSONObject().put("text",said)))))
+      .put("contents",new JSONArray().put(new JSONObject().put("role","user").put("parts",new JSONArray().put(part(text,style)))))
       .put("generationConfig",new JSONObject().put("responseModalities",new JSONArray().put("AUDIO"))
-        .put("speechConfig",new JSONObject().put("voiceConfig",new JSONObject().put("prebuiltVoiceConfig",new JSONObject().put("voiceName",voice)))));
+        .put("speechConfig",new JSONObject().put("voiceConfig",voice)));
     HttpsURLConnection c=(HttpsURLConnection)new URL("https://generativelanguage.googleapis.com/v1beta/models/"+model+":generateContent").openConnection();
     try{
       c.setInstanceFollowRedirects(false);c.setRequestMethod("POST");c.setConnectTimeout(8000);c.setReadTimeout(PIECE_TIMEOUT_MS);c.setDoOutput(true);
@@ -146,13 +166,19 @@ final class GeminiVoice {
     }finally{c.disconnect();}
   }
 
-  /** The audio in a TTS answer (base64 PCM in inlineData), joined. */
+  /** The 3.8 speech models read the text word for word, so how to say it goes in its own field, never in the text. */
+  static JSONObject part(String text,String style) throws org.json.JSONException{
+    JSONObject p=new JSONObject().put("text",text);
+    if(style!=null&&!style.isEmpty())p.put("speech_metadata",new JSONObject().put("style",style));
+    return p;
+  }
+  /** The audio in a TTS answer (base64 WAV or PCM in inlineData) as PCM, joined. */
   static byte[] pcm(String answer) throws Exception{
     JSONArray parts=new JSONObject(answer).getJSONArray("candidates").getJSONObject(0).getJSONObject("content").getJSONArray("parts");
     ByteArrayOutputStream out=new ByteArrayOutputStream();
     for(int i=0;i<parts.length();i++){
       JSONObject p=parts.getJSONObject(i),d=p.optJSONObject("inlineData");if(d==null)d=p.optJSONObject("inline_data");
-      if(d!=null&&!d.optString("data").isEmpty()){byte[] b=Base64.getDecoder().decode(d.getString("data"));out.write(b,0,b.length);}
+      if(d!=null&&!d.optString("data").isEmpty()){byte[] b=WavData.samples(Base64.getDecoder().decode(d.getString("data")));out.write(b,0,b.length);}
     }
     if(out.size()==0)throw new IllegalStateException("no audio in the answer");
     return out.toByteArray();

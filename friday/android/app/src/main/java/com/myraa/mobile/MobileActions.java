@@ -16,6 +16,7 @@ import android.provider.ContactsContract.CommonDataKinds.Phone;
 import android.provider.MediaStore;
 import android.telephony.*;
 import org.json.*;
+import java.io.File;
 import java.io.IOException;
 import java.security.SecureRandom;
 import java.util.*;
@@ -281,7 +282,7 @@ public final class MobileActions {
    * notification (not heard), or delete the saved results. Never claims content FRIDAY has not heard.
    */
   private JSONObject voiceNote(String command,String who){
-    String share="To let FRIDAY hear one, open the chat in WhatsApp, long-press the voice note, tap Share and choose FRIDAY.";
+    String share="To hear one, call voice_note with command listen and recipient = the sender (the user can also long-press it in WhatsApp, tap Share and choose FRIDAY).";
     if("clear".equals(command)){int n=VoiceNotes.clear(activity);return status("deleted",n==0?"There were no saved voice note results.":"Deleted "+n+" saved voice note result"+(n==1?"":"s")+" (transcripts and summaries).");}
     JSONArray waiting=VoiceNotes.noticed();
     if("pending".equals(command)){
@@ -360,6 +361,17 @@ public final class MobileActions {
       if("my_words".equals(action)){finish(id,myWords(args.optString("command","add"),args.optString("text","")));return;}
       if("check_link".equals(action)){finish(id,checkLink(args.optString("text","")));return;}
       if("set_autonomy".equals(action)){finish(id,Autonomy.apply(activity,args.optString("level")));return;}
+      if("whatsapp_voice".equals(action)){
+        String token=args.optString("confirm_token");
+        if(!token.isEmpty()&&!pending("wavoice",token)&&!args.optString("recipient").trim().isEmpty()&&!args.optString("message").trim().isEmpty())token="";
+        if(!token.isEmpty()){
+          Confirmation c=take("wavoice",token);
+          if(c==null){finish(id,"invalid","That confirmation expired or was already used. Ask again who the voice message is for and what to say.");return;}
+          sendVoice(id,new Recipient(c.name,c.phone),c.text);return;
+        }
+        voiceMessage(id,args.optString("recipient"),args.optString("message"),args.optBoolean("confirm_on_screen"));return;
+      }
+      if("voice_note".equals(action)&&("listen".equals(args.optString("command"))||"play".equals(args.optString("command")))){openVoiceNote(id,args.optString("recipient",""),"play".equals(args.optString("command")));return;}
       if("voice_note".equals(action)){finish(id,voiceNote(args.optString("command","latest"),args.optString("recipient","")));return;}
       if("answer_call".equals(action)||"reject_call".equals(action)){boolean accept="answer_call".equals(action);withPermission(id,Manifest.permission.ANSWER_PHONE_CALLS,()->finish(id,phone().answerCall(accept)),()->finish(id,"permission_required","Phone permission was denied, so FRIDAY cannot answer or reject calls."));return;}
       if("silence_call".equals(action)){finish(id,phone().silenceCall());return;}
@@ -772,7 +784,9 @@ public final class MobileActions {
     sendFile(id,new Recipient(c.name,c.phone),nl<0?c.text:c.text.substring(0,nl),nl<0?"":c.text.substring(nl+1));
   }
   /** Shares the file straight into the contact's WhatsApp chat; presses Send when FRIDAY's control service is on. */
-  private void sendFile(String id,Recipient person,String uriText,String caption){
+  private void sendFile(String id,Recipient person,String uriText,String caption){sendFile(id,person,uriText,caption,null);}
+  /** spokenName: what to call the file in the answer, or null for its own name. */
+  private void sendFile(String id,Recipient person,String uriText,String caption,String spokenName){
     String pkg=whatsapp();if(pkg==null){finish(id,"not_installed","WhatsApp is not installed on this Android device.");return;}
     Uri uri=Uri.parse(uriText);String name=uri.getLastPathSegment(),mime="application/pdf";
     for(Documents.Found f:Documents.list(activity,200))if(f.uri.equals(uri)){name=f.name;mime=f.mime;break;}
@@ -780,7 +794,7 @@ public final class MobileActions {
       .putExtra("jid",person.phone+"@s.whatsapp.net").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_ACTIVITY_NEW_TASK);
     share.setClipData(ClipData.newRawUri(name,uri));
     if(!caption.isEmpty())share.putExtra(Intent.EXTRA_TEXT,caption);
-    final String docName=name;
+    final String docName=spokenName==null?name:spokenName;
     withControl(ctl->{
       if(ctl==null){
         boolean opened=launcher.open(share);
@@ -794,6 +808,74 @@ public final class MobileActions {
       }));
       if(!launcher.open(share)){PhoneController.disarm();finish(id,"unavailable","WhatsApp could not open this file. Nothing was sent.");}
     });
+  }
+
+  /** Makes FRIDAY's speech for a WhatsApp voice message: 24 kHz 16-bit mono PCM. */
+  interface VoiceMaker { byte[] pcm(String text) throws Exception; }
+  VoiceMaker voiceMaker;
+  private static final int VOICE_MAX=600;
+  /** A WhatsApp voice message in FRIDAY's voice: the contact is found, the words are read back once, then it is spoken and sent. */
+  private void voiceMessage(String id,String recipient,String words,boolean onScreen){
+    if(whatsapp()==null){finish(id,"not_installed","WhatsApp is not installed on this Android device.");return;}
+    String text=words==null?"":words.trim();
+    if(text.isEmpty()){finish(id,"invalid","Ask the user what the voice message should say.");return;}
+    if(text.length()>VOICE_MAX){finish(id,"invalid","That is too long for one voice message (up to "+VOICE_MAX+" letters). Offer to shorten it or send it as text.");return;}
+    resolveWhatsApp(id,recipient,WA_CHAT,true,wa->{
+      Recipient person=new Recipient(wa.name,wa.phone);
+      if(onScreen){confirmOnScreen(id,"Send voice message on WhatsApp?","To: "+person.name+" (+"+person.phone+")\n\n"+text+"\n\n(spoken in FRIDAY's voice)",()->sendVoice(id,person,text));return;}
+      String open=pendingToken("wavoice",person.phone,text);
+      JSONObject value=status("needs_confirmation",open!=null
+        ?"This was already read back. If the user's latest answer was a clear yes, call mobile_action again now with action whatsapp_voice and only this confirm_token; otherwise ask once whether to send it."
+        :"Voice message for "+person.name+" (+"+person.phone+"): \""+text+"\". This is the only confirmation: read back the name and the words in one short line and wait for a clear yes. After the yes, call mobile_action again right away with action whatsapp_voice and only this confirm_token. It is spoken in FRIDAY's voice, not the user's.");
+      try{value.put("confirm_token",open!=null?open:token("wavoice",person,text)).put("recipient_name",person.name).put("recipient_phone","+"+person.phone).put("exact_message",text);}catch(JSONException ignored){}
+      finish(id,value);
+    });
+  }
+  private void sendVoice(String id,Recipient person,String text){
+    if(voiceMaker==null){finish(id,"unavailable","FRIDAY's voice is not available. Nothing was sent.");return;}
+    new Thread(()->{
+      File raw=new File(activity.getCacheDir(),"voice-"+Long.toHexString(random.nextLong())+".m4a");
+      Documents.Saved saved=null;String problem="";
+      try{
+        byte[] pcm=voiceMaker.pcm(text);
+        AudioNote.m4a(pcm,GeminiVoice.RATE,raw);
+        saved=Documents.saveFile(activity,"FRIDAY voice message",".m4a","audio/mp4",out->java.nio.file.Files.copy(raw.toPath(),out));
+        ControlLog.i("whatsapp voice: made "+pcm.length/2/GeminiVoice.RATE+" s of speech");
+      }catch(GeminiAccess.Failure e){problem="Gemini could not speak it: "+e.getMessage();}
+      catch(IllegalArgumentException e){problem=String.valueOf(e.getMessage());}
+      catch(Exception e){problem="The voice could not be made ("+e.getClass().getSimpleName()+"). Check the internet.";}
+      finally{raw.delete();}
+      final Documents.Saved file=saved;final String why=problem;
+      main.post(()->{
+        boolean stopped;synchronized(cancelled){stopped=cancelled.contains(id);}
+        if(stopped||completed.containsKey(id)){if(file!=null)deleteVoice(file.uri);return;}
+        if(file==null){ControlLog.i("whatsapp voice: not made");finish(id,"failed",why+" Nothing was sent. Offer to send it as a text message instead.");return;}
+        sendFile(id,person,file.uri.toString(),"","the voice message");
+        // WhatsApp has its own copy long before this; the file is only needed until the message has gone out.
+        main.postDelayed(()->deleteVoice(file.uri),15*60_000L);
+      });
+    },"whatsapp-voice").start();
+  }
+  private void deleteVoice(Uri uri){try{activity.getContentResolver().delete(uri,null,null);}catch(RuntimeException ignored){}}
+
+  /** Opens the sender's chat and plays the newest voice note, or shares it to FRIDAY so she hears it (see PhoneController). */
+  private void openVoiceNote(String id,String who,boolean play){
+    String pkg=whatsapp();if(pkg==null){finish(id,"not_installed","WhatsApp is not installed on this Android device.");return;}
+    String name=who.trim();
+    if(name.isEmpty()){JSONArray waiting=VoiceNotes.noticed();if(waiting.length()>0)name=waiting.optJSONObject(0).optString("sender");}
+    if(name.isEmpty()){finish(id,"invalid","Ask the user whose voice note they mean.");return;}
+    String help=play?"The user can tap play on it.":"The user can long-press the voice note, tap Share and choose FRIDAY.";
+    resolveWhatsApp(id,name,WA_CHAT,true,wa->withControl(ctl->{
+      Intent chat=new Intent(Intent.ACTION_VIEW,Uri.parse("https://wa.me/"+wa.phone)).setPackage(pkg);
+      if(ctl==null){boolean opened=launcher.open(chat);finish(id,"permission_required",(opened?"The WhatsApp chat with "+wa.name+" is open. ":"")+"FRIDAY's phone control switch (Accessibility) is off, so she cannot press the buttons there. "+help);return;}
+      if(!launcher.open(chat)){finish(id,"unavailable","WhatsApp could not open this chat.");return;}
+      if(!play)VoiceNotes.expect(wa.name,System.currentTimeMillis());
+      ctl.voiceNote(pkg,wa.name,wa.phone,play,String.valueOf(activity.getApplicationInfo().loadLabel(activity.getPackageManager())),(ok,why)->main.post(()->{
+        if(ok&&play)finish(id,"playing","Playing the newest voice note from "+wa.name+" in WhatsApp. Stay quiet while it plays.");
+        else if(ok)finish(id,"listening","FRIDAY has the voice note from "+wa.name+" and is listening to it now. Say one short line like \"Ek second, sun rahi hoon.\"; a [Phone] message with what was said follows in a few seconds. Do not guess the content.");
+        else{if(!play)VoiceNotes.expect("",0);finish(id,"failed",why+" "+help+" Do not guess what the voice note says.");}
+      }));
+    }));
   }
 
   private void openDraft(String id,Recipient person,String text,String note){boolean opened=launcher.open(draft(person.phone,text,whatsapp()));finish(id,opened?"draft_opened":"unavailable",opened?"WhatsApp draft opened for "+person.name+". "+note+" FRIDAY has not sent it.":"WhatsApp could not open this recipient. Nothing was sent.");}

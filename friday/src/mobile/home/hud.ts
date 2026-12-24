@@ -76,7 +76,7 @@ export const TOOLS: { label: string; note: string; args: Record<string, unknown>
 ];
 /** Example commands; tapping one puts it in the message box so it can be edited before sending. */
 export const COMMANDS: { title: string; items: string[] }[] = [
-  { title: 'CALLS AUR MESSAGES', items: ['Ali ko call karo', 'WhatsApp message to Ali: main 5 baje aaunga', 'Read my notifications'] },
+  { title: 'CALLS AUR MESSAGES', items: ['Ali ko call karo', 'WhatsApp message to Ali: main 5 baje aaunga', 'Ali ko voice message bhejo: main raaste mein hoon', 'Ali ki voice suno', 'Read my notifications'] },
   { title: 'PHONE', items: ['Torch on karo', 'Alarm 7:00 am', 'Battery kitni hai?'] },
   { title: 'MUSIC AUR VIDEO', items: ['Play Atif Aslam', 'YouTube par cricket highlights chalao'] },
   { title: 'YAAD DASHT', items: ['Task: bijli ka bill bharna hai', 'Remind me in 30 minutes to namaz'] },

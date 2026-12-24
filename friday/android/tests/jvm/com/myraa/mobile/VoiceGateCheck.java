@@ -176,7 +176,7 @@ public final class VoiceGateCheck {
       }
     }
 
-    // The app's default end of turn (600 ms): a short command ends 0.6 s after the owner stops, and
+    // The app's default end of turn (500 ms): a short command ends 0.5 s after the owner stops, and
     // its voice check (run during the pause) does not add to that, also with people talking behind.
     endMs=VoiceGate.DEFAULT_END_MS;
     float[] cmd=VoiceLatencyBench.cutShort(trim(owner2),17600);double cmdEnd=1+VoiceLatencyBench.lastVoiced(cmd)/16000.0;
@@ -184,10 +184,10 @@ public final class VoiceGateCheck {
       Result sc=run(p,t,k==0?cat(sil(1),cmd,sil(1.5)):add(Arrays.copyOf(babble,(int)(3.6*16000)),cat(sil(1),cmd,sil(1.5))));
       double lag=sc.endAt.isEmpty()?Double.POSITIVE_INFINITY:sc.endAt.get(0)-cmdEnd;
       System.out.printf(Locale.ROOT,"   events %s (owner speaks 1.0-%.1f s)%n",sc.events,cmdEnd);
-      expect(String.format(Locale.ROOT,"J%d short command (%.1f s)%s: owner, turn ends %.2f s after (limit 0.70 s)",k+1,cmd.length/16000.0,k==0?"":" with people talking behind",lag),sc.owners==1&&lag>=0&&lag<=0.70);
+      expect(String.format(Locale.ROOT,"J%d short command (%.1f s)%s: owner, turn ends %.2f s after (limit 0.60 s)",k+1,cmd.length/16000.0,k==0?"":" with people talking behind",lag),sc.owners==1&&lag>=0&&lag<=0.60);
     }
     {
-      // rc.63: on a phone whose voice check is slow (here: 400 ms, more than half the 600 ms end-of-turn silence), a short
+      // rc.63: on a phone whose voice check is slow (here: 400 ms, more than half the 500 ms end-of-turn silence), a short
       // command with small pauses inside it must not spend checks on each pause: before, two 0.8 s checks were wasted and
       // the turn ended 2.4 s after the last word. The same audio is also never checked twice at the end of the turn.
       SileroVad vad;try(InputStream in=new FileInputStream(new File(models,SileroVad.ASSET))){vad=new SileroVad(in);}

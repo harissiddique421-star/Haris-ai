@@ -23,8 +23,8 @@ export const liveResume = { handle: '', resuming: false, handoff: false, off: ((
 export const liveMic = { muted: false, ended: false };
 /** How the audio engine frames a microphone chunk: {"audio":"<base64>"} (see sendAudio in lib/audio.ts). */
 const AUDIO_PREFIX = '{"audio":"';
-/** Live call end of turn: quiet time before Gemini answers, 400-1000 ms (default 600). */
-function endMs(value: unknown) { const ms = Number(value); return Number.isFinite(ms) && ms > 0 ? Math.max(400, Math.min(1000, Math.round(ms))) : 600; }
+/** Live call end of turn: quiet time before Gemini answers, 400-1000 ms (default 500, the shortest Google recommends). */
+function endMs(value: unknown) { const ms = Number(value); return Number.isFinite(ms) && ms > 0 ? Math.max(400, Math.min(1000, Math.round(ms))) : 500; }
 /** Adapt the native short-lived token and Gemini Live protocol to the PC audio engine. */
 export class MobileLiveTransport implements AudioSocket {
   readyState = 0;
@@ -35,6 +35,7 @@ export class MobileLiveTransport implements AudioSocket {
   onclose: AudioSocket['onclose'] = null;
   private socket: WebSocket | null = null;
   private ready = false;
+  private model = '';
   private toolCalls = new Map<string, { id?: string; name: string }>();
   private id = crypto.randomUUID();
   private timeout: ReturnType<typeof setTimeout>;
@@ -55,6 +56,7 @@ export class MobileLiveTransport implements AudioSocket {
     if (typeof value.token !== 'string' || !value.token.startsWith('auth_tokens/') || !/^[A-Za-z0-9._-]{1,100}$/.test(value.model)) {
       this.fail('The Live session credential was invalid. Try connecting again.'); return;
     }
+    this.model = value.model;
     const socket = new WebSocket('wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained?access_token=' + encodeURIComponent(value.token));
     this.socket = socket;
     socket.onopen = () => {
@@ -65,9 +67,9 @@ export class MobileLiveTransport implements AudioSocket {
         generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: value.voice || 'Aoede' } } } },
         systemInstruction: { parts: [{ text: value.instruction || 'You are MYRAA. Speak warmly and naturally in the user’s language.' }] },
         // Hear normal and short commands right away (the phone already keeps FRIDAY's own voice and small noises
-        // from interrupting her while she talks), and end the turn after the configured quiet time (default 0.6 s;
-        // Google recommends 0.5 s or more so a brief pause doesn't split the sentence). With Voice ID the phone
-        // ends the owner's turn itself (audioStreamEnd) as soon as the owner stops, whatever the room does.
+        // from interrupting her while she talks), and end the turn after the configured quiet time (default 0.5 s;
+        // Google recommends 0.5 s or more so a brief pause doesn't split the sentence). The phone also
+        // ends the turn itself (audioStreamEnd) as soon as it hears that the user stopped, whatever the room does.
         realtimeInputConfig: { automaticActivityDetection: { startOfSpeechSensitivity: 'START_SENSITIVITY_HIGH', prefixPaddingMs: 200, silenceDurationMs: endMs(value.endMs) } },
         inputAudioTranscription: {}, outputAudioTranscription: {}, tools: [{ functionDeclarations: [MOBILE_TOOL] }, { googleSearch: {} }],
         ...(liveResume.compressOff ? {} : { contextWindowCompression: { slidingWindow: {} } }),
@@ -145,9 +147,16 @@ export class MobileLiveTransport implements AudioSocket {
     else if (data.type === 'video' && typeof data.video === 'string' && data.video.length > 0 && data.video.length < 600000) this.socket.send(JSON.stringify({ realtimeInput: { video: { data: data.video, mimeType: 'image/jpeg' } } }));
     else if (data.type === 'toolResponse') {
       const call = this.toolCalls.get(data.id);
-      if (call && call.name === data.name) this.socket.send(JSON.stringify({ toolResponse: { functionResponses: [{ ...(call.id ? { id: call.id } : {}), name: call.name, response: data.output }] } }));
+      if (call && call.name === data.name) this.socket.send(JSON.stringify({ toolResponse: { functionResponses: [{ ...(call.id ? { id: call.id } : {}), name: call.name, response: this.spokenNow(data.output) }] } }));
     }
     // Only audio, text, camera/screen JPEG frames and mobile_action results; no desktop tools.
+  }
+  /**
+   * Gemini 3.8 Live runs functions in the background by default and may hold a result back until it has finished
+   * talking. INTERRUPT makes it say the result as soon as the phone has it. Older models do not know the field.
+   */
+  private spokenNow(output: unknown) {
+    return /^gemini-3\.8-live/.test(this.model) && output && typeof output === 'object' ? { ...output, scheduling: 'INTERRUPT' } : output;
   }
   close() {
     if (this.readyState === 3) return;

@@ -26,6 +26,9 @@ import org.json.JSONObject;
  *    has the audio, sends it once to Gemini with the user's own key for a transcript and summary, and keeps the
  *    text result. The audio itself is not stored.
  *
+ *    With the accessibility switch on, FRIDAY can do that sharing herself when the user asks ("Ali ki voice suno",
+ *    see PhoneController.voiceNote): she opens the chat and presses the same buttons the user would.
+ *
  * Results live in the app's private storage (at most 20, newest first) and can be deleted from Settings or by
  * voice. The same audio shared twice is recognised by its SHA-256 and not sent again.
  */
@@ -67,6 +70,12 @@ final class VoiceNotes {
     while(it.hasNext()){JSONObject n=it.next();if(now-n.optLong("at")<=30*60_000L)return n.optString("sender");}
     return "";
   }
+
+  private static String expected="";
+  private static long expectedAt;
+  /** FRIDAY is sharing this person's voice note to herself right now, so the sender is known, not guessed. */
+  static synchronized void expect(String sender,long at){expected=sender==null?"":sender;expectedAt=at;}
+  static synchronized String takeExpected(long now){String s=now-expectedAt<=60_000L?expected:"";expected="";return s;}
 
   static String sha256(byte[] data){
     try{byte[] d=MessageDigest.getInstance("SHA-256").digest(data);StringBuilder b=new StringBuilder();for(byte x:d)b.append(String.format(Locale.ROOT,"%02x",x));return b.toString();}

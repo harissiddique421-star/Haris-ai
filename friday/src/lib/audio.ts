@@ -181,7 +181,7 @@ export const LIVE_MIC_CONSTRAINTS: MediaTrackConstraints = {
 };
 /** High-pass the call applies before anything hears the microphone (low rumble out). */
 export const LIVE_MIC_HIGHPASS_HZ = 85;
-export interface AudioConnection { createSocket(): AudioSocket; pitch?: number; voiceGate?: () => VoiceGateLink | null; }
+export interface AudioConnection { createSocket(): AudioSocket; pitch?: number; voiceGate?: () => VoiceGateLink | null; /** The socket understands {type:"audioEnd"}: the phone tells Gemini at once when the user stopped. */ endsTurns?: boolean; }
 
 /**
  * Times one voice turn, stage by stage (milliseconds only, never audio or words): when the speaker
@@ -997,8 +997,11 @@ export class MyraaAudioSession {
     } else if (change === "stop") {
       this.userSpeaking = false;
       this.timings.lastSpeechEndAt = Date.now(); this.replyKind = "voice";
-      // No Voice ID: Gemini's own end-of-speech detection ends the turn; time it from the last loud frame.
-      this.turn.stopped(Date.now() - (timestamp - this.levels.lastVoiceAt), 0, 0);
+      // No Voice ID: the levels heard at least 0.5 s of quiet (TurnLevels.STOP_DELAY_MS), so the phone ends the turn
+      // now. Before, Gemini's own quiet time only started counting here in a noisy room and came on top of it.
+      const sent = !!this.connection?.endsTurns && this.liveReady && this.ws?.readyState === WebSocket.OPEN;
+      if (sent) this.ws!.send(JSON.stringify({ type: "audioEnd" }));
+      this.turn.stopped(Date.now() - (timestamp - this.levels.lastVoiceAt), sent ? Date.now() : 0, sent ? Date.now() : 0);
       this.emitConversationEvent("user_stopped_speaking", rms);
       this.onUserSpeech?.(false);
     }

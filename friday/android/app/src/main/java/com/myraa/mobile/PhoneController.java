@@ -208,18 +208,92 @@ public class PhoneController extends AccessibilityService {
     if(send==null){List<AccessibilityNodeInfo> all=new ArrayList<>();collect(root,all,0);for(AccessibilityNodeInfo n:all)if(n.isVisibleToUser()&&SEND_LABELS.contains(MobileActions.normalize(squash(n.getContentDescription())))){send=clickableAncestor(n);if(send!=null)break;}}
     return send!=null&&send.isEnabled()?send:null;
   }
+  /** WhatsApp asks "Send to Ali?" in a small dialog for audio: its Send button has the word as text, not as a description. */
+  private static AccessibilityNodeInfo dialogSend(AccessibilityNodeInfo root){
+    AccessibilityNodeInfo b=first(root.findAccessibilityNodeInfosByViewId("android:id/button1"));
+    return b!=null&&b.isVisibleToUser()&&b.isEnabled()&&SEND_LABELS.contains(MobileActions.normalize(squash(b.getText())))?b:null;
+  }
+
+  // ---- WhatsApp voice notes: play the newest one, or share it to FRIDAY, only when the user asked (see WhatsAppVoice)
+  private static final long VOICE_STEP_MS=350,VOICE_CHAT_MS=9000,VOICE_NEXT_MS=5000;
+  private String voiceName="",voicePhone="";
+  /** Works step by step on the chat that was just opened. Every step waits for its button; a missing one ends it. */
+  void voiceNote(String pkg,String name,String phone,boolean play,String self,Done done){
+    voiceName=name;voicePhone=phone;
+    voiceStep(pkg,self,play?"play":"select",SystemClock.elapsedRealtime()+VOICE_CHAT_MS,done);
+  }
+  private void voiceStep(String pkg,String self,String step,long until,Done done){
+    main.postDelayed(()->{
+      String next=null;
+      try{next=voiceTry(pkg,self,step);}catch(RuntimeException e){ControlLog.i("whatsapp voice note: "+step+" failed ("+e.getClass().getSimpleName()+")");}
+      long now=SystemClock.elapsedRealtime();
+      if("done".equals(next)){ControlLog.i("whatsapp voice note: "+step+" done");done.done(true,"");return;}
+      if(next!=null){ControlLog.i("whatsapp voice note: "+step+" ok, next "+next);voiceStep(pkg,self,next,now+VOICE_NEXT_MS,done);return;}
+      if(now<until){voiceStep(pkg,self,step,until,done);return;}
+      ControlLog.i("whatsapp voice note: "+step+" not found");
+      if("share".equals(step)||"menu".equals(step))performGlobalAction(GLOBAL_ACTION_BACK);
+      done.done(false,"choose".equals(step)?"The share menu is open but FRIDAY is not on it; the user can pick FRIDAY there."
+        :"play".equals(step)||"select".equals(step)?"FRIDAY opened the chat but found no voice note from them on the screen.":"FRIDAY found the voice note but not WhatsApp's Share button.");
+    },VOICE_STEP_MS);
+  }
+  /** One try at a step: the next step, "done", or null when its button is not there yet. */
+  private String voiceTry(String pkg,String self,String step){
+    AccessibilityNodeInfo root=getRootInActiveWindow();if(root==null||root.getPackageName()==null)return null;
+    boolean chat=pkg.contentEquals(root.getPackageName());
+    List<AccessibilityNodeInfo> all=new ArrayList<>();collect(root,all,0);
+    if("choose".equals(step)){
+      if(chat||getPackageName().contentEquals(root.getPackageName()))return null;
+      for(AccessibilityNodeInfo n:all)if(n.isVisibleToUser()&&self.equalsIgnoreCase(label(n)))return tap(n)?"done":null;
+      return null;
+    }
+    if(!chat)return null;
+    if("play".equals(step)||"select".equals(step)){
+      // WhatsApp may still show the chat that was open before: act only when the title is the person asked for.
+      if(!chatOpen(pkg,root,all))return null;
+      AccessibilityNodeInfo note=newestVoiceNote(all);if(note==null)return null;
+      if("play".equals(step))return tap(note)?"done":null;
+      for(AccessibilityNodeInfo n=note;n!=null&&!n.isScrollable();n=n.getParent())if(n.isLongClickable()&&n.performAction(AccessibilityNodeInfo.ACTION_LONG_CLICK))return "share";
+      Rect r=new Rect();note.getBoundsInScreen(r);Path p=new Path();p.moveTo(r.exactCenterX(),r.bottom+2);
+      return dispatchGesture(new GestureDescription.Builder().addStroke(new GestureDescription.StrokeDescription(p,0,800)).build(),null,null)?"share":null;
+    }
+    // The Share button is in the bar, or in the menu behind its three dots.
+    for(AccessibilityNodeInfo n:all)if(n.isVisibleToUser()&&WhatsAppVoice.share(label(n)))return tap(n)?"choose":null;
+    if("share".equals(step))for(AccessibilityNodeInfo n:all)if(n.isVisibleToUser()&&WhatsAppVoice.more(label(n)))return tap(n)?"menu":null;
+    return null;
+  }
+  private boolean chatOpen(String pkg,AccessibilityNodeInfo root,List<AccessibilityNodeInfo> all){
+    AccessibilityNodeInfo title=first(root.findAccessibilityNodeInfosByViewId(pkg+":id/conversation_contact_name"));
+    if(title!=null)return WhatsAppVoice.chatOf(label(title),voiceName,voicePhone);
+    Rect screen=screenBounds(),r=new Rect();
+    for(AccessibilityNodeInfo n:all){if(!n.isVisibleToUser())continue;n.getBoundsInScreen(r);if(r.bottom<screen.top+screen.height()/6&&WhatsAppVoice.chatOf(label(n),voiceName,voicePhone))return true;}
+    return false;
+  }
+  /** The lowest voice note on the screen that the other person sent, or null. */
+  private static AccessibilityNodeInfo newestVoiceNote(List<AccessibilityNodeInfo> all){
+    AccessibilityNodeInfo best=null;int lowest=-1;Rect r=new Rect();
+    for(AccessibilityNodeInfo n:all){
+      if(!n.isVisibleToUser()||!WhatsAppVoice.play(label(n)))continue;
+      n.getBoundsInScreen(r);if(r.bottom<=lowest)continue;
+      AccessibilityNodeInfo row=n;for(AccessibilityNodeInfo p=n.getParent();p!=null&&!p.isScrollable();p=p.getParent())row=p;
+      List<AccessibilityNodeInfo> inRow=new ArrayList<>();collect(row,inRow,0);
+      boolean own=false;for(AccessibilityNodeInfo x:inRow)if(WhatsAppVoice.own(label(x))){own=true;break;}
+      if(!own){best=n;lowest=r.bottom;}
+    }
+    return best;
+  }
+
   private void pressFileSend(Job j,AccessibilityNodeInfo root){
     // Only the attachment preview: the chat's own message box must not hold typed text (that would be a different message).
     AccessibilityNodeInfo entry=first(root.findAccessibilityNodeInfosByViewId(j.pkg+":id/entry"));
     if(entry!=null&&!squash(entry.getText()).isEmpty()&&first(root.findAccessibilityNodeInfosByViewId(j.pkg+":id/caption"))==null)return;
-    AccessibilityNodeInfo send=sendButton(j.pkg,root);if(send==null)return;
+    AccessibilityNodeInfo send=sendButton(j.pkg,root);if(send==null)send=dialogSend(root);if(send==null)return;
     Job mine=finishJob(j.expire);if(mine==null)return;
     ControlLog.i("whatsapp file: send screen shown, pressing Send");
     if(!send.performAction(AccessibilityNodeInfo.ACTION_CLICK)){mine.done.done(false,"WhatsApp did not accept the Send tap");return;}
     final long pressedAt=android.os.SystemClock.elapsedRealtime();
     main.postDelayed(new Runnable(){public void run(){
       AccessibilityNodeInfo r=getRootInActiveWindow();
-      boolean gone=r==null||r.getPackageName()==null||!mine.pkg.contentEquals(r.getPackageName())||first(r.findAccessibilityNodeInfosByViewId(mine.pkg+":id/caption"))==null&&sendButton(mine.pkg,r)==null;
+      boolean gone=r==null||r.getPackageName()==null||!mine.pkg.contentEquals(r.getPackageName())||first(r.findAccessibilityNodeInfosByViewId(mine.pkg+":id/caption"))==null&&sendButton(mine.pkg,r)==null&&dialogSend(r)==null;
       long waited=android.os.SystemClock.elapsedRealtime()-pressedAt;
       if(!gone&&waited<3000){main.postDelayed(this,200);return;}
       ControlLog.i("whatsapp file: verify "+(gone?"ok, send screen closed after "+waited+" ms":"not sure, send screen still open after "+waited+" ms"));
