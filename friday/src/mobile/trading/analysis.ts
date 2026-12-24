@@ -15,6 +15,13 @@ export interface Analysis {
   reasons: string[]; cautions: string[];
 }
 
+/**
+ * Where a trade may be suggested at all. In a month by month replay (12 markets, 2019 to Nov 2026, each month judged only
+ * on the candles before it) signals that had passed the backtest made +0.23R a trade on the 4h breakout, and about nothing
+ * or a loss on 1h, 1d and with the other setups. Those stay visible in the backtest but never become a BUY or SELL.
+ */
+export const proven = (tf: Timeframe, id: StrategyId): boolean => tf === '4h' && id === 'breakout';
+
 export const trendOf = (p: Prepared): Trend => {
   const i = p.c.length - 1; if (i < WARMUP || !(p.adx[i] >= 20)) return 'range';
   if (p.ema50[i] > p.ema200[i] && p.c[i].c > p.ema200[i]) return 'up';
@@ -45,6 +52,7 @@ export function analyse(market: Market, frames: FrameView[], now = Date.now()): 
     const i = f.candles.length - 1, s = setupAt(f.prepared, i, test.strategy); if (!s) continue;
     const name = `${f.tf} par ${STRATEGIES[test.strategy].name} (${s.side === 'buy' ? 'BUY' : 'SELL'})`;
     if (!test.passed) { refused.push(`${name} ka signal bana, lekin backtest mein yeh pass nahi hua: ${test.why}.`); continue; }
+    if (!proven(f.tf, test.strategy)) { refused.push(`${name} ka signal bana, lekin is tarah ke signals mahina ba mahina test mein bharose ke qabil nahi nikle.`); continue; }
     if (Math.abs(out.price - f.candles[i].c) > f.atr * 0.5) { refused.push(`${name} ka signal bana tha, lekin price wahan se nikal chuki hai. Peeche na bhagein.`); continue; }
     const dir = s.side === 'buy' ? 1 : -1;
     good.push({ side: s.side, tf: f.tf, strategy: test.strategy, entry: out.price, stop: out.price - dir * s.stop, target: out.price + dir * s.target, rr: s.target / s.stop, test });
@@ -66,7 +74,7 @@ export function analyse(market: Market, frames: FrameView[], now = Date.now()): 
   // The next breakout of a setup that passed: a clear price to wait for instead of guessing.
   const pending: Plan[] = [];
   for (const f of usable) {
-    const test = f.tests.find(t => t.strategy === 'breakout' && t.passed); if (!test) continue;
+    const test = f.tests.find(t => t.passed && proven(f.tf, t.strategy)); if (!test) continue;
     const i = f.candles.length - 1, pr = f.prepared, up = pr.ema50[i] > pr.ema200[i] && f.candles[i].c > pr.ema200[i], down = pr.ema50[i] < pr.ema200[i] && f.candles[i].c < pr.ema200[i];
     if (!up && !down) continue;
     // The 20 candles ending now, which is what the next candle will be compared with.
@@ -74,7 +82,7 @@ export function analyse(market: Market, frames: FrameView[], now = Date.now()): 
     pending.push({ side: up ? 'buy' : 'sell', tf: f.tf, strategy: 'breakout', entry, stop: entry - dir * 2 * f.atr, target: entry + dir * 5 * f.atr, rr: 2.5, test });
   }
   pending.sort((a, b) => b.test.all.avgR - a.test.all.avgR); out.next = pending[0] ?? null;
-  if (!out.reasons.length) out.reasons.push(usable.some(f => f.tests.some(t => t.passed)) ? 'Is waqt koi setup mukammal nahi bana.' : 'Is market mein abhi koi bhi setup backtest mein munafa nahi dikha raha.');
+  if (!out.reasons.length) out.reasons.push(usable.some(f => f.tests.some(t => t.passed && proven(f.tf, t.strategy))) ? 'Is waqt koi setup mukammal nahi bana.' : 'Is market mein 4h breakout abhi backtest mein pass nahi, is liye yahan trade lena munasib nahi.');
   return out;
 }
 
@@ -127,8 +135,8 @@ export function report(a: Analysis, r: RiskSettings): string {
 export function backtestReport(a: Analysis, only?: Timeframe | null): string {
   const L = [`${a.market.label} backtest (fees aur spread ke baad, R = ek trade ka risk):`];
   for (const tf of TIMEFRAMES) { const f = a.frames.find(x => x.tf === tf); if (!f || (only && only !== tf)) continue; if (f.candles.length <= WARMUP + 50) { L.push(`${tf}: data kam hai`); continue; } for (const t of f.tests) L.push(testLine(t, tf)); }
-  const pass = a.frames.filter(f => !only || f.tf === only).flatMap(f => f.tests).filter(t => t.passed).length;
-  L.push(pass ? `${pass} setup pass hue. FRIDAY sirf inhi par trade suggest karegi.` : 'Koi setup pass nahi hua, is liye FRIDAY yahan trade suggest nahi karegi.', 'Purana nateeja aage ki guarantee nahi.');
+  const ready = a.frames.some(f => f.tests.some(t => t.passed && proven(f.tf, t.strategy)));
+  L.push(`FRIDAY trade sirf 4h Breakout par suggest karti hai, kyun ke mahina ba mahina test mein wohi bharose ke qabil nikla. Is market mein woh abhi ${ready ? 'PASS hai' : 'pass nahi, is liye yahan trade suggest nahi hogi'}.`, 'Purana nateeja aage ki guarantee nahi.');
   if (a.market.note) L.push(a.market.note);
   return L.join('\n');
 }
