@@ -240,7 +240,7 @@ Google first announced its shutdown for 17 November 2026; that date moved to 31 
 projects with a quota of 0 for 3.8 Live every call failed with code 1011. A model chosen in
 Settings > Live voice model is no longer reset when the app starts.
 
-## Trading analysis (rc.67)
+## Trading analysis (rc.67, signals narrowed in rc.70)
 
 "BTC ka analysis", "gold mein trade loon ya nahi", "chart par draw karo": the `trade` action, and the Trading button on the
 home screen. FRIDAY only analyses: there is no code that can place an order or see a trading account.
@@ -253,6 +253,10 @@ home screen. FRIDAY only analyses: there is no code that can place an order or s
   given only when a setup is on the last closed candle and the same rules passed: at least 30 trades (8 recent), profit
   after costs in both the older 70% and the newest 30%, profit factor 1.1 and a t-value of 1.5. Otherwise WAIT, with the
   reason and, when a passed breakout is near, the price to wait for. The rules are not tuned to past prices.
+- **Only the 4h breakout becomes a signal** (rc.70). Replayed month by month on 12 markets from 2019 to Nov 2026, with each
+  month judged only on earlier candles, passed signals gave: 4h breakout 699 trades, 37% won, +0.23R a trade; 1h breakout
+  482, 31%, 0.00R; 1h pullback 69, 32%, -0.14R; 4h pullback 125, 39%, +0.10R (not clear of luck); 1d breakout 39, 31%,
+  0.00R. The rest are shown in the backtest only. Costs are estimates and past results promise nothing.
 - **Risk**: size from capital (US dollars) and risk per trade (default 1%, at most 5%), with a warning when the broker's
   smallest lot would risk more than that.
 - **Drawing on another chart app**: one picture of the screen (Android 11+ through the phone control switch, else the

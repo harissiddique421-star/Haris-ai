@@ -4,7 +4,7 @@ import { atr, adx, ema, levels, rsi, type Candle } from '../src/mobile/trading/i
 import { prepare, setupAt, STRATEGIES, WARMUP, type StrategyId } from '../src/mobile/trading/strategies';
 import { backtest, simulate, stats } from '../src/mobile/trading/backtest';
 import { parseTimeframe, readCandles, resolveMarket, TF_MS } from '../src/mobile/trading/market';
-import { analyse, linesFor, positionSize, report, viewFrame } from '../src/mobile/trading/analysis';
+import { analyse, backtestReport, linesFor, positionSize, report, viewFrame } from '../src/mobile/trading/analysis';
 import { fitAxis, place, readChart } from '../src/mobile/trading/overlay';
 import { TradeDesk, type TradePhone } from '../src/mobile/trading/desk';
 import { parseMobileAction } from '../src/mobile/actions';
@@ -94,13 +94,17 @@ test('a signal that failed its backtest is WAIT, and a stale market is WAIT', ()
 test('a passed setup on the last candle gives entry, stop and target on the right sides', () => {
   const m = resolveMarket('btc', false).market!; let found = 0;
   for (let seed = 1; seed < 3000 && !found; seed++) {
-    const c = walk(400, 0.0008, seed * 13), f = viewFrame('1h', c, null, 0); if (!f.tests.some(t => setupAt(f.prepared, c.length - 1, t.strategy))) continue;
+    const c = walk(400, 0.0008, seed * 13), f = viewFrame('4h', c, null, 0); if (!setupAt(f.prepared, c.length - 1, 'breakout')) continue;
     for (const t of f.tests) { t.passed = true; t.why = ''; }
     const a = analyse(m, [f], 1000); if (!a.plan) continue; found++;
     const buy = a.plan.side === 'buy'; assert.equal(a.verdict, buy ? 'BUY' : 'SELL');
     assert.ok(buy ? a.plan.stop < a.plan.entry && a.plan.target > a.plan.entry : a.plan.stop > a.plan.entry && a.plan.target < a.plan.entry);
     const text = report(a, { capital: 500, riskPct: 1 }); assert.match(text, /SL /); assert.match(text, /guarantee nahi/);
-    assert.ok(linesFor(a, '1h').some(l => l.kind === 'stop'));
+    assert.ok(linesFor(a, '4h').some(l => l.kind === 'stop'));
+    // The very same candles as 1h: passed or not, only the 4h breakout may become a trade.
+    const h = viewFrame('1h', c, null, 0); for (const t of h.tests) { t.passed = true; t.why = ''; }
+    const b = analyse(m, [h], 1000); assert.equal(b.verdict, 'WAIT'); assert.equal(b.plan, null); assert.equal(b.next, null); assert.match(b.reasons.join(' '), /bharose ke qabil nahi/);
+    assert.match(backtestReport(a), /abhi PASS hai/); assert.match(backtestReport(b), /pass nahi/);
   }
   assert.equal(found, 1);
 });
