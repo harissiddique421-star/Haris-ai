@@ -231,6 +231,26 @@ loaded only when she is chosen. The orb (one 2D canvas, about 30 fps) and the re
   not buy or sell anything.
 - Tested in a desktop browser with a simulated phone bridge and with unit tests, not yet on a phone.
 
+## Trading analysis (rc.67)
+
+"BTC ka analysis", "gold mein trade loon ya nahi", "chart par draw karo": the `trade` action, and the Trading button on the
+home screen. FRIDAY only analyses: there is no code that can place an order or see a trading account.
+
+- **Data** (`TradeData`): up to 5000 candles for 5m, 15m, 1h, 4h and 1d. Crypto, and gold as the PAXG token, come from
+  Binance's public data address without a key. Forex, spot gold and US shares need the user's free Twelve Data key
+  (Trading > Data key, encrypted like the other keys). PSX is not covered.
+- **Decision** (`src/mobile/trading`): three textbook setups (trend pullback, breakout, range bounce) are replayed on every
+  time frame with fees, entry at the next open, and the stop counted first when a candle touches both. BUY or SELL is
+  given only when a setup is on the last closed candle and the same rules passed: at least 30 trades (8 recent), profit
+  after costs in both the older 70% and the newest 30%, profit factor 1.1 and a t-value of 1.5. Otherwise WAIT, with the
+  reason and, when a passed breakout is near, the price to wait for. The rules are not tuned to past prices.
+- **Risk**: size from capital (US dollars) and risk per trade (default 1%, at most 5%), with a warning when the broker's
+  smallest lot would risk more than that.
+- **Drawing on another chart app**: one picture of the screen (Android 11+ through the phone control switch, else the
+  picture shared in a call) goes to the vision engine to read the price scale. Lines are drawn only when at least three
+  scale labels fit a straight or logarithmic scale and the chart's price is within 1% of FRIDAY's; they cannot be touched
+  and leave after 40 seconds. After moving or zooming the chart they must be drawn again.
+
 ## Faster replies and WhatsApp voice messages (rc.66)
 
 **Speed**

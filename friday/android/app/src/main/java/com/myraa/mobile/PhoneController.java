@@ -339,6 +339,33 @@ public class PhoneController extends AccessibilityService {
 
   String foreground(){AccessibilityNodeInfo root=getRootInActiveWindow();return root==null||root.getPackageName()==null?"":root.getPackageName().toString();}
 
+  /**
+   * One picture of the screen (Android 11+), only when the user asked FRIDAY to draw on the chart in front of them.
+   * Sharp enough to read a chart's price scale; null when Android refuses (a protected app, or asked too often).
+   */
+  void chartPicture(java.util.concurrent.Executor on,java.util.function.Consumer<ChartOverlay.Shot> then){
+    if(android.os.Build.VERSION.SDK_INT<30){then.accept(null);return;}
+    try{
+      takeScreenshot(android.view.Display.DEFAULT_DISPLAY,on,new TakeScreenshotCallback(){
+        @Override public void onSuccess(ScreenshotResult r){
+          ChartOverlay.Shot shot=null;
+          try(android.hardware.HardwareBuffer b=r.getHardwareBuffer()){
+            android.graphics.Bitmap hard=android.graphics.Bitmap.wrapHardwareBuffer(b,r.getColorSpace());
+            if(hard!=null){
+              android.graphics.Bitmap soft=hard.copy(android.graphics.Bitmap.Config.ARGB_8888,false);hard.recycle();
+              float k=Math.min(1f,1800f/Math.max(soft.getWidth(),soft.getHeight()));
+              android.graphics.Bitmap small=k<1f?android.graphics.Bitmap.createScaledBitmap(soft,Math.round(soft.getWidth()*k),Math.round(soft.getHeight()*k),true):soft;
+              java.io.ByteArrayOutputStream out=new java.io.ByteArrayOutputStream();small.compress(android.graphics.Bitmap.CompressFormat.JPEG,88,out);
+              shot=new ChartOverlay.Shot(out.toByteArray(),small.getWidth(),small.getHeight());
+              if(small!=soft)small.recycle();soft.recycle();
+            }
+          }catch(RuntimeException|OutOfMemoryError e){ControlLog.i("chart picture: failed ("+e.getClass().getSimpleName()+")");}
+          then.accept(shot);
+        }
+        @Override public void onFailure(int code){ControlLog.i("chart picture: Android refused ("+code+")");then.accept(null);}
+      });
+    }catch(RuntimeException e){ControlLog.i("chart picture: "+e.getClass().getSimpleName());then.accept(null);}
+  }
   JSONObject readScreen(){
     AccessibilityNodeInfo root=getRootInActiveWindow();
     if(root==null){ControlLog.i("read_screen: no window content (app blocks it or screen is locked)");return PhoneControls.result("unavailable","I can't read this screen. Some apps block it.");}

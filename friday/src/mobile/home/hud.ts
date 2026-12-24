@@ -80,6 +80,7 @@ export const COMMANDS: { title: string; items: string[] }[] = [
   { title: 'PHONE', items: ['Torch on karo', 'Alarm 7:00 am', 'Battery kitni hai?'] },
   { title: 'MUSIC AUR VIDEO', items: ['Play Atif Aslam', 'YouTube par cricket highlights chalao'] },
   { title: 'YAAD DASHT', items: ['Task: bijli ka bill bharna hai', 'Remind me in 30 minutes to namaz'] },
+  { title: 'TRADING', items: ['BTC ka analysis', 'Gold mein trade loon ya nahi?', 'Gold backtest 4h', 'BTC chart', 'Chart par draw karo', 'Trading capital 500 dollar'] },
   { title: 'RESEARCH', items: ['Aaj ki bari khabrein batao', 'Karachi ka mausam kaisa hai?'] },
 ];
 

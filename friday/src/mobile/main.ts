@@ -36,8 +36,10 @@ import { OUTFITS, outfitById, outfitModelUrl, parseOutfitCommand, type OutfitId 
 import { ConfirmMemory } from './confirmYes';
 import { InstantCommands, romanise } from './instant';
 import { VISION_NAMES, visionMessage } from './vision';
+import { TradeDesk } from './trading/desk';
+import { PANEL_HTML, TradePanel } from './trading/panel';
 
-interface Bridge { consumeCheckin?(): boolean; setAssistant?(json: string): void; saveConversation?(json: string): void; requestPermission?(id: string): void; getState(): string; configure(json: string): void; checkConnection(json: string): void; chat(text: string, id: string): void; cancel(): void; startLive(id: string): void; endLive(): void; speak(text: string): void; stopSpeech(): void; clearHistory(): void; clearKey(): void; openSettings(): void; mobileAction(id: string, name: string, args: string): void; openFloatingSettings(): void; openAccessibilitySettings?(): void; openNotificationSettings?(): void; requestCamera?(): void; startScreenShare?(): void; startScreenShareByVoice?(): void; stopScreenShare?(): void; cancelMobileAction(id: string): void; consumeWake?(): boolean; nextLiveModel?(failed: string): string; liveModel?(): string; reconnectLive?(id: string): void; lifecycleStatus?(): string; guardianRecord?(): void; guardianDelete?(): void; wakeOptions?(json: string): void; wakeTest?(): void; patternState?(): string; patternSave?(a: string, b: string): string; patternVerify?(p: string): string; patternOptions?(json: string): string; patternRemove?(): string; patternDevice?(purpose: string): void; haptic?(): void; exportBackup?(): void; importBackup?(): void; companion?(state: string, emotion: string, level: number): void; voiceIdRegister?(): void; voiceIdAddSamples?(): void; voiceIdPcm?(b64: string): void; voiceIdPcmFailed?(why: string): void; voiceIdTest?(who: string): void; voiceIdDelete?(): void; voiceNotesClear?(): string; providerOptions?(json: string): string; providerTest?(): void; autonomyOptions?(level: string): string; moduleOptions?(module: string, on: boolean): string; activityHistory?(): string; systemStats?(): string; weather?(city: string): void; voiceIdOptions?(json: string): void; voiceGateStart?(): string; voiceGateFeed?(id: number, pcm: string, ai: number): string; voiceGateStop?(id: number): void; voiceGateStatus?(): string; selfDevState?(): string; selfDevAction?(json: string): string; selfDevMetric?(kind: string, value: number): void; selfDevIdeas?(): void; updateState?(): string; updateCheck?(): void; updateDownload?(): void; updateInstall?(): void; updateOptions?(json: string): string; agentStep?(id: string, json: string): void; agentCancel?(): void; agentEar?(command: string, lang: string): string; agentOptions?(json: string): string; agentInstruction?(): string; agentSpeak?(text: string): void; consumeOrder?(): string; ordersList?(): string; ordersDelete?(id: string): string; protectState?(): string; protectOptions?(json: string): string; }
+interface Bridge { tradeCandles?(id: string, source: string, code: string, frame: string): void; tradeKeySaved?(): boolean; tradeKeySave?(key: string): string; tradeReadChart?(id: string): void; tradeLines?(json: string): boolean; tradeLinesHide?(): void; consumeCheckin?(): boolean; setAssistant?(json: string): void; saveConversation?(json: string): void; requestPermission?(id: string): void; getState(): string; configure(json: string): void; checkConnection(json: string): void; chat(text: string, id: string): void; cancel(): void; startLive(id: string): void; endLive(): void; speak(text: string): void; stopSpeech(): void; clearHistory(): void; clearKey(): void; openSettings(): void; mobileAction(id: string, name: string, args: string): void; openFloatingSettings(): void; openAccessibilitySettings?(): void; openNotificationSettings?(): void; requestCamera?(): void; startScreenShare?(): void; startScreenShareByVoice?(): void; stopScreenShare?(): void; cancelMobileAction(id: string): void; consumeWake?(): boolean; nextLiveModel?(failed: string): string; liveModel?(): string; reconnectLive?(id: string): void; lifecycleStatus?(): string; guardianRecord?(): void; guardianDelete?(): void; wakeOptions?(json: string): void; wakeTest?(): void; patternState?(): string; patternSave?(a: string, b: string): string; patternVerify?(p: string): string; patternOptions?(json: string): string; patternRemove?(): string; patternDevice?(purpose: string): void; haptic?(): void; exportBackup?(): void; importBackup?(): void; companion?(state: string, emotion: string, level: number): void; voiceIdRegister?(): void; voiceIdAddSamples?(): void; voiceIdPcm?(b64: string): void; voiceIdPcmFailed?(why: string): void; voiceIdTest?(who: string): void; voiceIdDelete?(): void; voiceNotesClear?(): string; providerOptions?(json: string): string; providerTest?(): void; autonomyOptions?(level: string): string; moduleOptions?(module: string, on: boolean): string; activityHistory?(): string; systemStats?(): string; weather?(city: string): void; voiceIdOptions?(json: string): void; voiceGateStart?(): string; voiceGateFeed?(id: number, pcm: string, ai: number): string; voiceGateStop?(id: number): void; voiceGateStatus?(): string; selfDevState?(): string; selfDevAction?(json: string): string; selfDevMetric?(kind: string, value: number): void; selfDevIdeas?(): void; updateState?(): string; updateCheck?(): void; updateDownload?(): void; updateInstall?(): void; updateOptions?(json: string): string; agentStep?(id: string, json: string): void; agentCancel?(): void; agentEar?(command: string, lang: string): string; agentOptions?(json: string): string; agentInstruction?(): string; agentSpeak?(text: string): void; consumeOrder?(): string; ordersList?(): string; ordersDelete?(id: string): string; protectState?(): string; protectOptions?(json: string): string; }
 declare global { interface Window { MyraaNative?: Bridge; MyraaEvents?: (event: any) => void; __mobileDiagnostics?: () => unknown; } }
 const bridge = window.MyraaNative;
 let state: any = bridge ? JSON.parse(bridge.getState()) : { history: [], model: 'gemini-3.5-flash', quality: 'low', language: 'hi-IN', keyConfigured: false };
@@ -77,7 +79,30 @@ function taskCall(args: any) {
   try { renderTasks(); } catch { /* the settings page may not be built yet */ }
   return result;
 }
+/** Trading: requests waiting for the phone's "trade-data" answer (candles, or the price scale of the chart in front). */
+const tradeWaits = new Map<string, (v: any) => void>();
+function tradeAsk(send: (id: string) => void): Promise<any> {
+  const id = crypto.randomUUID();
+  return new Promise(resolve => {
+    const timer = setTimeout(() => { tradeWaits.delete(id); resolve({ ok: false, message: 'Jawab aane mein bohot der lagi. Dobara koshish karein.' }); }, 90_000);
+    tradeWaits.set(id, v => { clearTimeout(timer); tradeWaits.delete(id); resolve(v); }); send(id);
+  });
+}
+const NO_TRADE = { ok: false, message: 'Trading ke liye nayi FRIDAY app chahiye.' };
+const tradeDesk = new TradeDesk({
+  hasKey: () => !!bridge?.tradeKeySaved?.(),
+  candles: (m, tf) => bridge?.tradeCandles ? tradeAsk(id => bridge.tradeCandles!(id, m.source, m.code, tf)) : Promise.resolve(NO_TRADE),
+  readChart: () => bridge?.tradeReadChart ? tradeAsk(id => bridge.tradeReadChart!(id)) : Promise.resolve(NO_TRADE),
+  drawLines: json => !!bridge?.tradeLines?.(json), clearLines: () => bridge?.tradeLinesHide?.(),
+  showPanel: (a, tf) => tradePanel?.show(a, tf),
+  load: () => { try { return localStorage.getItem('friday.trade'); } catch { return null; } },
+  save: v => { try { localStorage.setItem('friday.trade', v); } catch { /* this session only */ } },
+});
+let tradePanel: TradePanel | null = null;
+/** The full report goes to the chat; the action card and the notice keep the first line. */
+async function tradeCall(args: any) { const { report, ...result } = await tradeDesk.handle(args); if (report) append('model', report); return result; }
 function runMobileAction(name: string, args: unknown): Promise<any> {
+  if ((args as any)?.action === 'trade') return tradeCall(args);
   if ((args as any)?.action === 'task') return Promise.resolve(taskCall(args));
   if ((args as any)?.action === 'screen_share') return Promise.resolve(screenShareAction((args as any)?.on !== false));
   if (!bridge?.mobileAction) return Promise.resolve({ status: 'unavailable', message: 'Mobile actions require the updated Android app.' });
@@ -484,6 +509,7 @@ app.innerHTML = `
   ${navHtml(icon)}
   <dialog id="commands-panel" class="settings"><div class="settings-top"><span class="icon-button" style="visibility:hidden"></span><h2>Commands</h2><form method="dialog"><button class="icon-button" aria-label="Close commands">×</button></form></div>
     <p class="group">MORE TOOLS</p><div id="tool-grid" class="sheet-grid"></div><div id="command-list"></div></dialog>
+  ${PANEL_HTML}
   <dialog id="city-panel" class="city"><form method="dialog"><label>Kis shehar ka mausam dikhaun?<input id="city-name" maxlength="60" autocomplete="off" enterkeyhint="done"></label><small class="muted">Sirf shehar ka naam Open-Meteo ko jata hai, aapki location nahi.</small><button class="primary" value="save">Save</button><button value="cancel" type="button" id="city-cancel">Cancel</button></form></dialog>
   <dialog id="settings-panel" class="settings"><div class="settings-top"><button id="settings-back" class="icon-button" aria-label="Back">←</button><h2 id="settings-title">Settings</h2><form method="dialog"><button class="icon-button" aria-label="Close settings">×</button></form></div>
     <div class="settings-page" data-page="menu">
@@ -754,7 +780,7 @@ function appendAction(action: string, result: any) {
   card.append(mark, title, body); el('messages').appendChild(card); messagesChanged();
 }
 const onScreenConfirm = new Set(['whatsapp_message', 'whatsapp_voice', 'whatsapp_call', 'call', 'send_sms', 'emergency', 'reply_message']);
-Object.assign(actionNames, VISION_NAMES);
+Object.assign(actionNames, VISION_NAMES, { trade: 'Trading' });
 const refreshAfter = new Set(['remember', 'forget', 'set_persona', 'set_driving_mode', 'set_call_announce', 'set_wake_word', 'save_routine', 'delete_routine']);
 /** Runs a typed command; a routine runs its saved steps one by one and stops at anything that needs the user. */
 async function runTyped(mobile: MobileAction) {
@@ -1347,6 +1373,7 @@ window.MyraaEvents = event => {
     } else if (event.message) notice(String(event.message));
     return;
   }
+  if (event.type === 'trade-data') { tradeWaits.get(String(event.id))?.(event); return; }
   if (event.type === 'vision-done') {
     const m = visionMessage(event);
     notice(m.notice); append('model', m.chat);
@@ -1964,6 +1991,10 @@ el('nav-more').onclick = () => openCommands();
 el('listen-stop').onclick = () => { stopVoice(); notice('Live voice ended.'); };
 el('mic-toggle').onclick = toggleMic;
 el('listen-min').onclick = () => { listeningMinimized = true; showListening(false); showView('chat'); };
+tradePanel = new TradePanel(tradeDesk, {
+  saveKey: key => bridge?.tradeKeySave?.(key) ?? 'Key sirf Android app mein save hoti hai.',
+  rates: () => { fillMessage('Aaj ke market rates batao: PSX KSE-100, dollar, sona aur Bitcoin, source aur waqt ke sath'); if (!busy) send(); },
+});
 for (const button of document.querySelectorAll<HTMLButtonElement>('[data-quick]')) button.onclick = () => {
   const quick = button.dataset.quick!;
   if (quick === 'settings') { el('settings').click(); return; }
@@ -1971,7 +2002,7 @@ for (const button of document.querySelectorAll<HTMLButtonElement>('[data-quick]'
   if (quick === 'automation') { void openSettingsPage('memory'); return; }
   if (quick === 'control') { void openSettingsPage('permissions'); return; }
   if (quick === 'research') { fillMessage('Research karo: '); return; }
-  if (quick === 'trading') { fillMessage('Aaj ke market rates batao: PSX KSE-100, dollar, sona aur Bitcoin, source aur waqt ke sath'); if (!busy) send(); return; }
+  if (quick === 'trading') { tradePanel?.open(); return; }
   if (quick === 'share') {
     if (liveActive()) { el('screen').click(); return; }
     shareWhenLive = true; notice('Pehle Live call shuru ho rahi hai, phir screen share hogi.'); el('voice').click(); return;
@@ -2089,7 +2120,7 @@ let homeTicks = 0;
 function homeTick() { homeActive(); if (!homeSeen()) return; renderStats(); if (homeTicks++ % 6 === 0) { refreshHudState(); renderRecent(); renderWeather(); } }
 function refreshHudState() { if (bridge) try { const now = JSON.parse(bridge.getState()); state.wake = now.wake; state.autonomy = now.autonomy; state.keyConfigured = now.keyConfigured; } catch { /* keep the last */ } renderHud(); }
 setInterval(homeTick, 4000);
-for (const id of ['settings-panel', 'commands-panel', 'city-panel']) el(id).addEventListener('close', () => { homeTicks = 0; homeTick(); });
+for (const id of ['settings-panel', 'commands-panel', 'city-panel', 'trade-panel']) el(id).addEventListener('close', () => { homeTicks = 0; homeTick(); });
 for (const type of ['online', 'offline']) window.addEventListener(type, () => renderHud());
 const resize = new ResizeObserver(() => { const box = el('avatar').getBoundingClientRect(); system?.resize(box.width, box.height); if (fullBody) system?.frameFullBody(); }); resize.observe(el('avatar'));
 el('avatar').onpointermove = event => { const box = el('avatar').getBoundingClientRect(); system?.setPointer((event.clientX - box.left) / box.width * 2 - 1, 1 - (event.clientY - box.top) / box.height * 2); };

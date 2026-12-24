@@ -256,3 +256,12 @@ body.app-locked #app{filter:blur(14px);pointer-events:none}
 .haris2d[data-framing=bust] .haris2d-figure{height:240%;bottom:auto;top:-3%;transform-origin:50% 30%}
 .haris2d[data-framing=bust] .haris2d-art{top:0;bottom:auto}
 .haris2d[data-framing=bust] .haris2d-ring{display:none}
+
+/* Trading: FRIDAY's own chart, the decision and its backtest. */
+.trade-search{display:flex;gap:8px;align-items:stretch}.trade-search input{margin:0!important;flex:1;min-width:0}.trade-search .primary{width:auto;margin:0;padding:0 18px}
+.trade-picks,.trade-frames{display:flex;gap:6px;margin:10px 0;overflow-x:auto}.trade-picks button,.trade-frames button{flex:none;min-width:44px;min-height:40px;padding:0 12px;border-radius:10px;border:1px solid var(--line);background:#0a1430;color:var(--text);font-size:13px}
+.trade-frames i{flex:1}.trade-frames button[aria-pressed=true]{background:#1b4fa8;border-color:#5aa9ff}.trade-frames button:disabled{opacity:.35}
+.trade-verdict{display:flex;align-items:center;gap:12px;font-size:17px;margin:6px 0}.trade-verdict b{padding:6px 14px;border-radius:10px;background:#4a3a10;color:#ffd76a}.trade-verdict[data-verdict=BUY] b{background:#0d4a35;color:#4df0b4}.trade-verdict[data-verdict=SELL] b{background:#55161f;color:#ff97a1}
+.trade-canvas{display:block;width:100%;height:46vh;min-height:260px;border:1px solid var(--line);border-radius:12px;background:#070f22;touch-action:pan-y}
+.trade-legend{font-size:12px;color:#a9bbdb;margin:8px 0}.trade-legend i{display:inline-block;width:12px;height:3px;background:var(--c);vertical-align:middle;margin:0 4px 0 8px}
+.trade-report{white-space:pre-wrap;overflow-wrap:anywhere;font:14px/1.6 system-ui,sans-serif;margin:10px 0}.trade-more{border-top:1px solid var(--line);padding:12px 0}.trade-more summary{min-height:32px;cursor:pointer}
