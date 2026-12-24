@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { ago, activityText, modeLook, weatherLook, zoneCity, COMMANDS } from '../src/mobile/home/hud';
-import { landPoints } from '../src/mobile/home/orb';
+import { assembling, landPoints, LOCK_SECONDS } from '../src/mobile/home/orb';
 import { parseMobileAction } from '../src/mobile/actions';
 
 test('recent activity shows how long ago, and the day for older entries', () => {
@@ -34,4 +34,17 @@ test('globe land points lie on the unit sphere', () => {
 test('example commands that act on the phone are understood when typed', () => {
   const research = new Set(COMMANDS.find(g => g.title === 'RESEARCH')!.items);
   for (const g of COMMANDS) for (const text of g.items) if (!research.has(text)) assert.ok(parseMobileAction(text), text);
+});
+
+test('the connecting animation always ends as the whole globe, however fast the call comes up', () => {
+  for (const connectedAfter of [0, 0.4, 2, 45]) {
+    const end = assembling(connectedAfter + LOCK_SECONDS, LOCK_SECONDS);
+    for (const [i, size] of end.ring.entries()) { assert.ok(Math.abs(size - 1) < 0.001, `ring ${i}: ${size}`); assert.equal(end.ringAlpha[i], 1); }
+    assert.equal(end.scatter, 0); assert.equal(end.bracketAlpha, 0); assert.equal(end.scan, 0);
+    for (const part of ['body', 'grid', 'land', 'logo', 'logoSize', 'orbit', 'glow', 'beam'] as const) assert.ok(Math.abs(end[part] - 1) < 0.01, `${part}: ${end[part]}`);
+  }
+});
+
+test('while connecting, the F and the globe body wait for the call', () => {
+  for (const t of [0, 1, 5, 30]) { const look = assembling(t, 0); assert.equal(look.logo, 0); assert.equal(look.body, 0); assert.ok(look.scatter > 0.2); }
 });

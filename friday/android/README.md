@@ -222,6 +222,10 @@ The home screen follows the owner's design: a moving orb over a platform, glass 
 activity and AI tools (`src/mobile/home`). Tap the orb to show Haris AI in 3D, and "Orb" to go back; the 3D model is
 loaded only when she is chosen. The orb (one 2D canvas, about 30 fps) and the readings stop when the screen is hidden.
 
+While a call connects, the call screen assembles the globe (rc.71): rings and land dots fly in for as long as the
+connection takes, then snap together and the F stamps on when the call is up (`assembling` in `home/orb.ts`). It never
+delays the call. With Android's "Remove animations" on, the orb stays a still picture.
+
 - **System panel** (`HomeStats`): memory, battery and battery temperature come from Android. Android does not give
   apps the total processor load, so CPU is how fast the cores run between their slowest and fastest speed. A value
   the phone does not share shows a dash.
