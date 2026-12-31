@@ -164,3 +164,11 @@ test('second brain: Settings search and groups', async () => {
   const groups = noteGroups([n, { ...n, id: 2, done: true }, { id: 3, kind: 'idea', title: 'i', text: 'i' }]);
   assert.deepEqual(groups.map(g => g[0]), ['Open tasks', 'Ideas', 'Done']);
 });
+test('survey: typed commands, owner and declared to Gemini', async () => {
+  const { MOBILE_TOOL, parseMobileAction } = await import('../src/mobile/actions');
+  assert.ok((MOBILE_TOOL as any).parameters.properties.action.enum.includes('survey'));
+  assert.equal(agentFor('survey'), 'document');
+  for (const t of ['sare forms ka document banao', 'survey ki report banao', 'FRIDAY, sab forms ka analysis karo']) assert.deepEqual(parseMobileAction(t), { action: 'survey', survey_command: 'report' }, t);
+  for (const t of ['kitne forms aaye?', 'survey ke kitne forms aaye hain']) assert.deepEqual(parseMobileAction(t), { action: 'survey', survey_command: 'status' }, t);
+  assert.notEqual((parseMobileAction('research report banao') as any)?.action, 'survey');
+});

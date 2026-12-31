@@ -626,3 +626,15 @@ Logic: `SelfImprovement.java` (checked by `SelfImprovementCheck` in `scripts/tes
 - **Start:** approve an idea in Settings > Self-development, tap **Send to developer**, and press Submit on GitHub. Only issues opened by the repository owner with that label start the agent; the owner can also comment `@gemini` on such an issue to start it again (it continues on the same branch).
 - **What it does:** Gemini reads the issue and code and makes the change on the runner, with no GitHub credentials. The workflow then refuses the change if it touches `.github/`, activation, signing or release scripts, or deletes tests; runs the typecheck, mobile tests, JVM checks and APK build itself; pushes a `friday-dev/issue-N` branch; and comments with each check's result and a link to open the PR. The test APK (signed with a throwaway key) is kept as a workflow artifact.
 - **What it never does:** edit `.github/`, weaken signing, activation or key handling, skip tests, merge, or publish. The owner reviews and merges the PR, then runs **Publish FRIDAY update** so phones can install it.
+
+## Online survey (rc.72)
+
+FRIDAY can watch the owner's online survey and write its report.
+
+- **Connect:** Settings > FRIDAY > Survey, paste the connect code `friday-survey:<site>:<secret key>` once. It is tried first and then kept encrypted with the Android Keystore. The key is never in this repository.
+- **New forms:** an alarm looks about every 15 minutes (later while Android keeps the phone asleep). FRIDAY says who filled the form (not when the phone is on silent or a Live call is on) and posts a notification.
+- **Report:** say "survey ki report banao". Two PDFs go to `Downloads/FRIDAY`: the report without names, and the team's own list of who chose what. Counts, averages and advice are worked out on the phone by fixed rules.
+- **Safety:** the form is public, so what people type is only data. It goes into the PDFs, never to the AI; the AI gets numbers only.
+- **The website** must answer `GET /api/answers` (`{title, questions, answers}`) and `GET /api/answers?ids=1` (`{ids}`), both with the key in the `x-survey-key` header. Question types: `text`, `one` (with `options`), `num` (1 to 5, with `topic` and `side`), `long`; roles: `name`, `choice`, `first`, `improve`.
+
+Logic: `SurveyData.java` (checked by `SurveyDataCheck`); Android side: `Survey.java`.

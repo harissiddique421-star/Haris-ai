@@ -14,6 +14,7 @@
 #  - WhatsAppVoiceCheck: which WhatsApp buttons may be pressed for a voice note, and in whose chat.
 #  - LiveModelsCheck: which Live model is tried next when Google refuses one.
 #  - TradeDataCheck: Twelve Data candles and errors, API key and market name rules.
+#  - SurveyDataCheck: survey connect code, counts, averages, advice, and names kept out of the report.
 #  - NoteLogicCheck: Second Brain note kinds, tags, titles, secret filter and typo-tolerant search.
 #  - ExpenseLogicCheck: expense amounts, categories, periods and summaries.
 #  - HabitLogicCheck: routine suggestions from action counts by hour.
@@ -33,7 +34,7 @@ javac -encoding UTF-8 -source 8 -target 8 -nowarn -cp "$JSON" -d "$OUT/classes" 
   "$SRC/Safetensors.java" "$SRC/SileroVad.java" "$SRC/Voiceprinter.java" "$SRC/VoiceEncoder.java" "$SRC/TitaNet.java" "$SRC/WakeSpotter.java" $(find android/app/src/main/java/com/k2fsa -name "*.java") "$SRC/SpeechSegmenter.java" \
   "$SRC/SpeakerProfile.java" "$SRC/NoiseReducer.java" "$SRC/VoiceGate.java" "$SRC/VoiceGateSession.java" "$SRC/ControlLog.java" \
   "$SRC/MemoryRank.java" "$SRC/NoteLogic.java" "$SRC/LinkSafety.java" "$SRC/RideFood.java" "$SRC/ScanLogic.java" "$SRC/VisionLogic.java" "$SRC/GestureLogic.java" "$SRC/ExpenseLogic.java" "$SRC/HabitLogic.java" "$SRC/Persona.java" "$SRC/SelfImprovement.java" "$SRC/UpdatePlan.java" "$SRC/UnlockTask.java" \
-  "$SRC/VoiceNotes.java" "$SRC/ProtectLogic.java" "$SRC/SongPick.java" "$SRC/ContactMatcher.java" "$SRC/TextProviders.java" "$SRC/GeminiAccess.java" "$SRC/ShareConsent.java" "$SRC/PinUnlock.java" "$SRC/WhatsAppVoice.java" "$SRC/LiveModels.java" "$SRC/WavData.java" "$SRC/TradeData.java" android/tests/jvm/android/content/Context.java \
+  "$SRC/VoiceNotes.java" "$SRC/ProtectLogic.java" "$SRC/SongPick.java" "$SRC/ContactMatcher.java" "$SRC/TextProviders.java" "$SRC/GeminiAccess.java" "$SRC/ShareConsent.java" "$SRC/PinUnlock.java" "$SRC/WhatsAppVoice.java" "$SRC/LiveModels.java" "$SRC/WavData.java" "$SRC/TradeData.java" "$SRC/SurveyData.java" android/tests/jvm/android/content/Context.java \
   android/tests/jvm/android/util/Log.java android/tests/jvm/com/myraa/mobile/*.java
 java -cp "$OUT/classes:$JSON" com.myraa.mobile.VoiceModelsCheck android/models android/tests/jvm/fixtures
 java -cp "$OUT/classes:$JSON" com.myraa.mobile.SpeechSegmenterCheck android/models android/tests/jvm/fixtures
@@ -41,6 +42,7 @@ java -cp "$OUT/classes:$JSON" com.myraa.mobile.VoiceGateCheck android/models and
 java -cp "$OUT/classes:$JSON" com.myraa.mobile.WhatsAppVoiceCheck
 java -cp "$OUT/classes:$JSON" com.myraa.mobile.LiveModelsCheck
 java -cp "$OUT/classes:$JSON" com.myraa.mobile.TradeDataCheck
+java -cp "$OUT/classes:$JSON" com.myraa.mobile.SurveyDataCheck
 java -cp "$OUT/classes:$JSON" com.myraa.mobile.MemoryRankCheck
 java -cp "$OUT/classes:$JSON" com.myraa.mobile.SelfImprovementCheck
 java -cp "$OUT/classes:$JSON" com.myraa.mobile.UpdatePlanCheck
