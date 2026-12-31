@@ -432,6 +432,7 @@ public final class MobileActions {
         finish(id,"saved","Saved "+doc.name+" in Downloads/FRIDAY"+(opened?" and opened it.":". No app here opens this file type, but it is in your Downloads."));return;
       }
       if("scan_document".equals(action)){scanDocument(id,args);return;}
+      if("survey".equals(action)){survey(id,args.optString("survey_command","status"));return;}
       if("research_report".equals(action)){researchReport(id,args);return;}
       if("build_website".equals(action)){buildWebsite(id,args);return;}
       if("list_documents".equals(action)){finish(id,listDocuments());return;}
@@ -739,6 +740,28 @@ public final class MobileActions {
         ControlLog.i("website: failed ("+e.getClass().getSimpleName()+")");siteFailed(event,e instanceof IllegalArgumentException?e.getMessage():"The website could not be made ("+e.getClass().getSimpleName()+"). Check the internet and try again.");
       }finally{buildingSite=false;}
       Notify n=notify;if(n!=null)main.post(()->n.event(event));
+    });
+  }
+  /** The owner's online survey: how many forms and the result so far, or the PDF report from all forms. */
+  private void survey(String id,String command){
+    research.execute(()->{
+      JSONObject v;
+      try{
+        if(!"report".equals(command))v=Survey.status(activity);
+        else{
+          Survey.Made m=Survey.report(activity);
+          if(m==null)v=status("empty","Nobody has filled the survey form yet, so there is no report. Tell the user.");
+          else{
+            boolean[] opened={false};java.util.concurrent.CountDownLatch done=new java.util.concurrent.CountDownLatch(1);
+            Intent view=new Intent(Intent.ACTION_VIEW).setDataAndType(m.report.uri,m.report.mime).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            main.post(()->{try{opened[0]=launcher.open(view);}finally{done.countDown();}});
+            done.await(5,java.util.concurrent.TimeUnit.SECONDS);
+            v=status("saved","Two PDFs are in Downloads/FRIDAY: \""+m.report.name+"\" is the full report without names"+(opened[0]?" (open now)":"")+", and \""+m.people.name+"\" is the team's own list of who chose what, not to be handed in. Result: "+m.summary+" Tell the user the main result in two or three short lines.");
+          }
+        }
+      }catch(SurveyData.Problem e){v=status("unavailable",e.getMessage());}
+      catch(Exception e){ControlLog.i("survey: failed ("+e.getClass().getSimpleName()+")");v=status("error",e instanceof IllegalArgumentException?e.getMessage():"The survey report could not be saved. Try again.");}
+      JSONObject r=v;main.post(()->finish(id,r));
     });
   }
   private static void siteFailed(JSONObject e,String message){try{e.put("type","website-done").put("ok",false).put("message",message);}catch(JSONException ignored){}}

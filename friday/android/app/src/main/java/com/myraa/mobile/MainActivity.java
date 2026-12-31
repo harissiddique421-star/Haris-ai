@@ -82,7 +82,7 @@ public class MainActivity extends Activity {
 
   /** True while this phone has no valid activation key: only the activation screen runs. */
   private boolean activationLocked;
-  static final String VERSION = "1.0.0-rc.71";
+  static final String VERSION = "1.0.0-rc.72";
   @Override public void onCreate(Bundle saved) {
     super.onCreate(saved);
     SelfDevelopment.start(this, VERSION);
@@ -91,6 +91,7 @@ public class MainActivity extends Activity {
     if (!Activation.isActivated(this)) { activationLocked = true; Activation.showGate(this, this::recreate); return; }
     prefs = getSharedPreferences("myraa.mobile.v1", MODE_PRIVATE);
     Proactive.schedule(this);
+    Survey.schedule(this);
     // Voice models load in the background now, so the first Live call and Voice ID check start at once.
     VoiceModels.preload(this);
     // Update check: at most about once a day and only when allowed in Self-development. It only looks; nothing downloads or installs.
@@ -609,6 +610,15 @@ public class MainActivity extends Activity {
         try { emit(json("type", "trade-data", "id", id, "ok", true, "rows", TradeData.candles(source, code, frame, "twelve".equals(source) ? readSecret("tradeKey") : null, System.currentTimeMillis()))); }
         catch (TradeData.Problem e) { emit(json("type", "trade-data", "id", id, "ok", false, "message", e.getMessage())); }
         catch (Exception | OutOfMemoryError e) { emit(json("type", "trade-data", "id", id, "ok", false, "message", "Market data nahi mila. Dobara koshish karein.")); }
+      });
+    }
+    /** Settings > Survey: connected or not, the site, how many forms, and the last problem. */
+    @JavascriptInterface public String surveyState() { return Survey.state(MainActivity.this).toString(); }
+    /** Connects with the pasted code, or disconnects when it is empty; the answer comes back as a "survey" event. */
+    @JavascriptInterface public void surveyConnect(String code) {
+      memoryNetwork.execute(() -> {
+        String bad = ""; if (code == null || code.trim().isEmpty()) Survey.disconnect(MainActivity.this); else bad = Survey.connect(MainActivity.this, code);
+        emit(json("type", "survey", "ok", bad.isEmpty(), "message", bad, "state", Survey.state(MainActivity.this)));
       });
     }
     @JavascriptInterface public boolean tradeKeySaved() { return prefs.contains("tradeKeyCipher"); }
