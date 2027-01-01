@@ -1,3 +1,4 @@
+import { tick } from '../src/mobile/pc';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Orchestrator, agentFor } from '../src/mobile/agents';
@@ -163,6 +164,13 @@ test('second brain: Settings search and groups', async () => {
   assert.ok(!noteMatches(n, 'voice'), 'matches word starts only'); assert.ok(!noteMatches(n, 'invoice bob'));
   const groups = noteGroups([n, { ...n, id: 2, done: true }, { id: 3, kind: 'idea', title: 'i', text: 'i' }]);
   assert.deepEqual(groups.map(g => g[0]), ['Open tasks', 'Ideas', 'Done']);
+});
+test('ask_pc: declared to Gemini, and a ticked goal keeps its other days', async () => {
+  const { MOBILE_TOOL } = await import('../src/mobile/actions');
+  assert.ok((MOBILE_TOOL as any).parameters.properties.action.enum.includes('ask_pc')); assert.equal(agentFor('ask_pc'), 'device');
+  const goal = { id: 'goal-1', kind: 'goal' as const, days: ['2026-12-30'] };
+  assert.deepEqual(tick(goal, true, '2027-01-01'), { id: 'goal-1', days: ['2026-12-30', '2027-01-01'] }); assert.deepEqual(tick(goal, false, '2026-12-30'), { id: 'goal-1', days: [] });
+  assert.deepEqual(tick({ id: 'p-1', kind: 'plan', days: [] }, true, '2027-01-01'), { id: 'p-1', done: true });
 });
 test('survey: typed commands, owner and declared to Gemini', async () => {
   const { MOBILE_TOOL, parseMobileAction } = await import('../src/mobile/actions');
