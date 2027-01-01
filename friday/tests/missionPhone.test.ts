@@ -1,8 +1,11 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import test from "node:test";
+import { missionGoal } from "../mission/words";
+import { Orchestrator } from "../src/mobile/agents";
+import { romanise } from "../src/mobile/instant";
 import { MOBILE_TOOL } from "../src/mobile/actions";
-import { PhoneMissions, PhoneWorkspace, type MissionBridge } from "../src/mobile/mission";
+import { missionByVoice, PhoneMissions, PhoneWorkspace, type MissionBridge } from "../src/mobile/mission";
 
 const alive = setInterval(() => {}, 1000);
 test.after(() => clearInterval(alive));
@@ -65,4 +68,27 @@ test("the voice can start a mission, and Android and the page agree", () => {
   const java = (f: string) => fs.readFileSync(new URL(`../android/app/src/main/java/com/myraa/mobile/${f}.java`, import.meta.url), "utf8"), main = java("MainActivity"), link = java("PcLink"), page = fs.readFileSync(new URL("../src/mobile/mission.ts", import.meta.url), "utf8");
   for (const n of ["missionCall", "missionCancel", "missionSave", "pcMission"]) { assert.match(main, new RegExp(`JavascriptInterface public \\w+ ${n}\\(`)); assert.ok(page.includes(n)); }
   assert.match(link, /"missionActs"/); assert.match(link, /optJSONArray\("missions"\)/); assert.match(java("MissionPhone"), /"type","mission"/);
+});
+
+test("spoken words start a mission, in Roman, Urdu and Hindi letters", () => {
+  for (const said of ["Friday, mission shuru karo, chai ki dukaan ki website banao", "ek mission start karo chai ki dukaan ki website banao", "PC par mission shuru karo chai ki dukaan ki website banao"]) assert.equal(missionGoal(said), "chai ki dukaan ki website banao");
+  assert.equal(missionGoal(romanise("مشن شروع کرو، چائے کی website بناؤ")), "چائے کی website بناؤ"); assert.equal(missionGoal(romanise("मिशन शुरू करो चाय की website")), "चाय की website");
+  assert.equal(missionGoal("mission shuru karo"), ""); for (const no of ["mission shuru karo mat", "mission kaisa chal raha hai", "mission start hua", "Mission Impossible chalao"]) assert.equal(missionGoal(no), null, no);
+});
+
+test("by voice: start, answer, stop, continue and save, and never a guess between two questions", async () => {
+  const did: string[] = [], act = { start: async (g: string, w: string) => { did.push(`start ${w} ${g}`); }, does: (v: any, c: string, ask?: string) => { did.push(`${c} ${ask ?? v.id}`); } };
+  const v = (id: string, o = {}) => ({ id, where: "phone" as const, objective: id, state: "RUNNING", progress: 10, report: "", canContinue: false, asks: [], ...o }), ask = (id: string) => ({ id, title: "Delete a file", text: "Delete a.txt?", detail: "" });
+  const say = (args: object, list: any[] = []) => missionByVoice(args, list, act).then(r => r.status);
+  assert.equal(await say({ mission_goal: "a tea shop page" }), "started"); assert.equal(await say({ mission_goal: "a tea shop page", mission_on: "pc" }), "started"); assert.equal(await say({}), "needs_details");
+  assert.equal(await say({ mission_command: "approve" }, [v("a")]), "nothing"); assert.equal(await say({ mission_command: "approve" }, [v("a", { asks: [ask("q1")] }), v("b", { asks: [ask("q2")] })]), "choose");
+  assert.equal(await say({ mission_command: "approve" }, [v("a", { asks: [ask("q1")] })]), "done"); assert.equal(await say({ mission_command: "stop" }, [v("a"), v("old", { state: "FAILED" })]), "done");
+  assert.equal(await say({ mission_command: "continue" }, [v("x", { state: "FAILED", canContinue: true })]), "done"); assert.equal(await say({ mission_command: "save" }, [v("n", { state: "COMPLETED" }), v("o", { state: "COMPLETED" })]), "done");
+  assert.deepEqual(did, ["start phone a tea shop page", "start pc a tea shop page", "approve q1", "stop a", "continue x", "save n"]);
+});
+
+test("a yes to a mission's question is refused until the user has spoken after it", async () => {
+  let ran = 0; const o = new Orchestrator(async () => { ran++; return { status: "done" }; }), yes = { action: "start_mission", mission_command: "approve" };
+  o.phonePrompted(); assert.equal((await o.dispatch("mobile_action", yes)).status, "needs_user"); assert.equal(ran, 0);
+  await new Promise(r => setTimeout(r, 5)); o.userSpoke(); assert.equal((await o.dispatch("mobile_action", yes)).status, "done");
 });

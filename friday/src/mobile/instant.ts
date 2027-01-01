@@ -19,6 +19,7 @@ const ROMAN: Record<string, string> = {
   'टॉर्च': 'torch', 'टोर्च': 'torch', 'लाइट': 'light', 'ऑन': 'on', 'ऑफ': 'off', 'बंद': 'band', 'करो': 'karo', 'कर': 'kar', 'दो': 'do', 'जलाओ': 'jalao', 'जला': 'jala', 'वॉल्यूम': 'volume', 'आवाज': 'awaz', 'आवाज़': 'awaz',
   'कम': 'kam', 'ज्यादा': 'zyada', 'ज़्यादा': 'zyada', 'बढ़ाओ': 'barhao', 'बढ़ा': 'barha', 'तेज': 'tez', 'तेज़': 'tez', 'खोलो': 'kholo', 'खोल': 'khol', 'ओपन': 'open', 'यूट्यूब': 'youtube', 'व्हाट्सएप': 'whatsapp', 'कैमरा': 'camera',
   'अगला': 'agla', 'गाना': 'gaana', 'होम': 'home', 'बैक': 'back', 'जाओ': 'jao', 'फ्राइडे': 'friday', 'हां': 'haan', 'हाँ': 'haan', 'जी': 'ji', 'भेजो': 'bhejo', 'भेज': 'bhej', 'ठीक': 'theek', 'है': 'hai', 'बिल्कुल': 'bilkul',
+  'مشن': 'mission', 'شروع': 'shuru', 'اسٹارٹ': 'start', 'سٹارٹ': 'start', 'چلاؤ': 'chalao', 'ایک': 'ek', 'मिशन': 'mission', 'शुरू': 'shuru', 'शुरु': 'shuru', 'स्टार्ट': 'start', 'चलाओ': 'chalao', 'एक': 'ek',
   'ओके': 'ok', 'नहीं': 'nahi', 'मत': 'mat', 'रुको': 'ruko', 'कैंसल': 'cancel',
 };
 const KNOWN = new Map(Object.entries(ROMAN).map(([k, v]) => [k.normalize('NFC'), v]));
