@@ -8,7 +8,7 @@
 export type Os = "win" | "linux" | "mac";
 export type Use = "scan" | "open" | "service" | "own";
 export type Get =
-  | { by: "winget" | "apt" | "brew" | "pip"; id: string; os?: Os[] }
+  | { by: "winget" | "apt" | "brew" | "pip"; id: string; os?: Os[]; /** pip only: take the newest release of this GitHub project, because PyPI has only an old copy by somebody else. */ repo?: string }
   | { by: "release"; repo: string; files: Partial<Record<Os, string>>; sums: string };
 export interface Tool { id: string; name: string; cats: string[]; use: Use; site: string; does: string; exe: string[]; ver: string[]; match: RegExp; get: Get[]; os: Os[]; note?: string; admin?: boolean; /** Another program it needs. */ needs?: string[]; secret?: string; /** Started as `python -m`, because its Windows starter is a script. */ mod?: string }
 
@@ -66,7 +66,7 @@ export const TOOLS: Tool[] = [
   t("grype", "Grype", "vuln code", "scan", "https://github.com/anchore/grype", "Finds known vulnerabilities in packages and containers.", { ver: ["version"], match: /Version:\s*(\d[\d.]+)/, get: [rel("anchore/grype", "grype_{v}_windows_amd64.zip", "grype_{v}_linux_amd64.tar.gz", "grype_{v}_darwin_arm64.tar.gz", "grype_{v}_checksums.txt")] }),
   t("openscap", "OpenSCAP", "vuln harden", "open", "https://www.open-scap.org", "Checks Linux against security rules.", { exe: ["oscap"], get: [apt("openscap-scanner")], os: ["linux"] }),
   // dns
-  t("dnsrecon", "DNSRecon", "dns", "scan", "https://github.com/darkoperator/dnsrecon", "Reads all public DNS records of a domain.", { ver: ["-V"], match: /version:?\s*v?(\d[\d.]+)/i, get: [apt("dnsrecon")], os: UNIX }),
+  t("dnsrecon", "DNSRecon", "dns", "scan", "https://github.com/darkoperator/dnsrecon", "Reads all public DNS records of a domain.", { ver: ["-V"], match: /version:?\s*v?(\d[\d.]+)/i, get: [{ by: "pip", id: "dnsrecon", repo: "darkoperator/dnsrecon", os: UNIX }], os: UNIX, note: "Needs Python 3.12 or newer. The package of Ubuntu 26.04 does not start, so FRIDAY takes the maker's own release." }),
   t("dnsenum", "dnsenum", "dns", "open", "https://github.com/fwaeytens/dnsenum", "Lists DNS information.", { ver: ["--help"], match: /VERSION:?\s*(\d[\d.]+)/i, get: [apt("dnsenum")], os: ["linux"] }),
   t("dig", "dig", "dns", "open", "https://www.isc.org/bind/", "Asks a DNS server one question.", { ver: ["-v"], match: /DiG (\d[\w.]+)/, get: [apt("bind9-dnsutils"), brew("bind")], os: UNIX }),
   t("testssl", "testssl.sh", "dns web", "scan", "https://testssl.sh", "Checks the encryption of a server in depth.", { exe: ["testssl", "testssl.sh"], match: /testssl(?:\.sh)?\s+(?:version\s+)?v?(\d[\w.~-]+)/i, get: [apt("testssl.sh"), brew("testssl")], os: UNIX, note: "On Windows FRIDAY's own TLS check does this." }),

@@ -10,7 +10,7 @@ import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { CHECKS, readGrype, readNmap, readNuclei, readTrivy } from "../arsenal/adapters";
+import { CHECKS, readGrype, readNikto, readNmap, readNuclei, readTrivy } from "../arsenal/adapters";
 import { Arsenal } from "../arsenal/arsenal";
 import { ArsenalDesk, type PhoneArsenal } from "../arsenal/desk";
 import { CveIntel, merge, riskOf } from "../arsenal/findings";
@@ -50,11 +50,22 @@ const over = async (a: Arsenal, s: Scan) => { await until(() => SCAN_ENDED.has(a
 const lab = (a: Arsenal, more: Partial<Target> = {}) => a.addTarget({ kind: "network", value: "127.0.0.0/30", name: "Test lab", basis: "lab", note: "my own test lab", ...more });
 const listen = (port: number, host: string, server: net.Server = net.createServer((s) => { s.on("error", () => {}); s.end(); })) => new Promise<boolean>((done) => { server.once("error", () => done(false)); server.listen(port, host, () => { closing.push(() => new Promise((r) => { (server as http.Server).closeAllConnections?.(); server.close(r); })); done(true); }); });
 
+test("Nikto: every wanted group of checks runs, the speed limit is kept, and an early stop is told", () => {
+  const c = CHECKS.find((x) => x.id === "nikto")!, j = c.job!({ t: { kind: "url", value: "http://127.0.0.1/", rate: 50 } } as never, 2) as { args: string[]; env?: Record<string, string> }, v = (n: string) => j.args[j.args.indexOf(n) + 1];
+  assert.match(v("-Tuning"), /^x/, "letters without x are joined with and, which leaves almost nothing"); for (const g of "123b") assert.ok(!v("-Tuning").includes(g)); for (const g of "0456789ac") assert.ok(v("-Tuning").includes(g));
+  assert.equal(v("-Pause"), "0.0400"); assert.match(j.env!.PERL5OPT, /HiRes/);
+  const early = "+ ERROR: Host maximum execution time of 600 seconds reached\n+ Start Time:         2027-01-01\n+ The anti-clickjacking X-Frame-Options header is not present.\n", all = readNikto(`${early}+ 2989 items checked: 0 error(s)\n`, "h", "p"), cut = readNikto(`${early}+ ERROR: Host maximum execution time of 600 seconds reached\n`, "h", "p");
+  assert.equal(all.findings.length, 1); assert.deepEqual(all.gaps, [], "old Nikto prints this line once at the start of every run"); assert.match(all.notes.join(), /2989 checks/); assert.equal(cut.gaps.length, 1);
+});
+
 test("1, 2, 12: a tool counts as installed only after it answered with its version, and a missing one is named", async () => {
   const good = (await make("ok")), none = (await make()), wrong = (await make("other")); 
   assert.equal(good.tools.get("nmap")!.state, "NOT_INSTALLED", "nothing is claimed before the check");
   const i = await good.tools.check("nmap"); assert.equal(i.state, "INSTALLED"); assert.equal(i.version, "7.95");
   assert.equal((await none.tools.check("nmap")).state, "NOT_INSTALLED"); const w = await wrong.tools.check("nmap"); assert.equal(w.state, "FAILED"); assert.match(w.why!, /did not answer like Nmap/); assert.equal(w.version, undefined);
+  assert.match(w.why!, /It said: /, "a program that answers wrongly is quoted, so the reason can be found");
+  const coloured = new ToolManager({ dir: temp(), run: async () => ({ exit: 0, out: "  \x1b[1mtestssl\x1b[m version \x1b[1m3.2.2\x1b[m from https://testssl.sh/\n", err: "", ms: 1, timedOut: false, cancelled: false, cut: false }), fetch: fetch, hasSecret: () => false, changed() {}, find: () => "/usr/bin/testssl" });
+  if (process.platform !== "win32") assert.equal((await coloured.check("testssl")).version, "3.2.2", "colours inside the version line do not hide it");
   const s = await over(none.a, await none.a.start({ target: lab(none.a).id, profile: "own", checks: ["nmap-quick"] })); assert.equal(s.state, "FAILED"); assert.equal(s.steps[0].state, "unavailable"); assert.match(s.steps[0].why!, /Nmap is not installed/); assert.equal(s.findings.length, 0);
 });
 
