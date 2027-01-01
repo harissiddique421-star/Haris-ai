@@ -60,9 +60,9 @@ export function GoldenHome(p: GoldenHomeProps) {
   const ready = useRef({ data, phone, left }); ready.current = { data, phone, left };
   const wake = useCallback(() => {
     if (live.current.awake || step) return;
-    core.current?.wake(); if (core.current) core.current.target = 1; setStep(1);
+    sound('wake'); core.current?.wake(); if (core.current) core.current.target = 1; setStep(1);
     const t = setInterval(() => setStep(s => { if (s < 4) return s + 1; clearInterval(t); return s; }), 750);
-  }, [step]);
+  }, [step, sound]);
   useEffect(() => {
     if (step !== 4 || awake) return;
     const t = setTimeout(() => {
@@ -83,7 +83,7 @@ export function GoldenHome(p: GoldenHomeProps) {
     const id = nextId.current++, base: Tab = { ...tab, id, steps: [], busy: true };
     // The oldest finished tab gives way; work that is still going keeps its tab.
     setTabs(all => { const drop = all.length >= MAX_TABS ? all.find(t => !t.busy || t.kind === 'web')?.id : undefined; return [...all.filter(t => t.id !== drop), base]; });
-    setActive(id); sound('open'); if (!live.current.awake) wake();
+    setActive(id); if (live.current.awake) sound('open'); else wake();
     if (tab.kind === 'web') { addStep(id, 'Opening the page'); speak(`${tab.title} is opening here.`); }
     else if (tab.kind === 'paper') { addStep(id, 'Written'); patch(id, () => ({ busy: false })); speak(`${tab.title} is ready in its own tab.`); }
     else if (tab.kind === 'chart') speak(`Checking ${marketOf(tab.market).market?.label ?? tab.market} now.`);
