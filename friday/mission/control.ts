@@ -15,7 +15,7 @@ import { experience, similar, toDna, type MissionDna } from "./dna";
 import { compare, difference, isText, predictConflicts, readTwin, type Twin } from "./ghost";
 import { buildTasks, dependents, readyTasks } from "./graph";
 import { isPrivateFile } from "./security";
-import { useTool, type ToolContext } from "./tools";
+import { useTool, type ToolContext, type ToolName } from "./tools";
 import { failures, verifyFiles } from "./verify";
 import {
   DEFAULT_LIMITS, MISSION_ENDED, MissionFault, missionView,
@@ -38,6 +38,8 @@ class Clock {
   go() { if (this.timer) return; this.since = Date.now(); this.timer = setTimeout(this.out, Math.max(1, this.left)); (this.timer as { unref?: () => void }).unref?.(); }
   hold() { if (!this.timer) return; clearTimeout(this.timer); this.timer = null; this.left -= Date.now() - this.since; }
 }
+
+const DOING: Record<ToolName, string> = { list_files: "looked at the folder", read_file: "read", write_file: "wrote", edit_file: "changed", delete_file: "delete", web_search: "searched the web for", open_page: "opened", run_command: "ran", desktop_task: "worked on the PC:" };
 
 const MAX_KEPT = 60, MAX_DNA = 200;
 const text = (e: unknown) => redactText(e instanceof Error ? e.message : String(e), 500);
@@ -180,7 +182,7 @@ export class MissionControl {
     const can = [this.ports.search ? "web search" : "no web search", this.ports.run ? "commands after a yes" : "no commands", this.ports.desktop ? "desktop apps" : "no desktop apps"].join(", ");
     let problem = "";
     for (let attempt = 0; attempt < 3; attempt++) {
-      const answer = await this.think(m, run, "planning", `OBJECTIVE:\n${m.objective}\n\nMISSION FOLDER: ${files}\nAVAILABLE: ${can}\n${experience(found)}\n
+      const answer = await this.think(m, run, "planning", `OBJECTIVE:\n${m.objective}\n\nMISSION FOLDER: ${files}\nAVAILABLE: ${can}${this.ports.note ? `. ${this.ports.note}` : ""}\n${experience(found)}\n
 Make the smallest plan that fully reaches the objective: 1 to ${this.limits.maxTasks} tasks.
 - "agent": research (facts from the web, writes notes to a file), coding (designs and writes files), testing (reads and tests), security (looks for risky code).
 - "writes": every file the task makes or changes. Two tasks that write the same file must depend on each other.
@@ -337,7 +339,7 @@ Make the smallest plan that fully reaches the objective: 1 to ${this.limits.maxT
         try { result = await scope.race(useTool(a, ctx)); }
         catch (e) { if (e instanceof MissionFault || isCancelledError(e)) throw e; result = `NOT DONE: ${text(e)}`; }
         if (!/^(OK|The folder|Text of)/.test(result) && /^(NOT DONE|FAILED|STOPPED)/.test(result)) trouble = true;
-        this.event(m, "tool.used", redactText(`${def.name}: ${label}${/^(NOT DONE|FAILED|STOPPED)/.test(result) ? " (did not work)" : ""}`, 240), t);
+        this.event(m, "tool.used", redactText(`${def.name}: ${DOING[a.tool]} ${label.slice(a.tool.length).trim()}${/^(NOT DONE|FAILED|STOPPED)/.test(result) ? " (did not work)" : ""}`, 240), t);
         history.push(`${label}\n${result}`);
       }
       // Keep the newest results when the conversation gets long.

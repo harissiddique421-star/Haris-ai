@@ -87,6 +87,7 @@ export async function useTool(a: AgentAction, c: ToolContext): Promise<string> {
       c.claim(real);
       if (!c.undo.has(real)) c.undo.set(real, isText(real) ? await c.ws.read(real) : null);
       await c.ws.remove(real);
+      for (const t of c.mission.tasks) t.changed = t.changed.filter((p) => p.toLowerCase() !== real.toLowerCase());
       c.ports.audit?.(c.mission.id, "file", `Deleted ${real}`);
       return `OK: ${real} deleted.`;
     }

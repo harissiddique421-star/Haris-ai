@@ -25,7 +25,7 @@ export function wireSchema(s: unknown): unknown {
 
 /** Another try cannot help when the key, the quota or the internet is the problem. */
 function fault(e: unknown): never {
-  if (e instanceof ModelError && ["AUTH", "NOT_CONFIGURED", "RATE_LIMIT", "NETWORK", "SAFETY"].includes(e.code)) throw new MissionFault(e.userMessage);
+  if (e instanceof ModelError && ["AUTH", "NOT_CONFIGURED", "RATE_LIMIT", "NETWORK", "SAFETY", "UNAVAILABLE", "NOT_FOUND"].includes(e.code)) throw new MissionFault(e.userMessage);
   throw e;
 }
 

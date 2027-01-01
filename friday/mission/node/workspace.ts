@@ -4,13 +4,14 @@ import { spawn } from "node:child_process";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { STOP } from "../dna";
 import { cleanPath } from "../security";
 import type { FileInfo, Workspace } from "../types";
 
 const SKIP = new Set(["node_modules", ".git", "__pycache__", ".venv", "venv"]);
 
 export function folderName(objective: string, id: string): string {
-  const name = objective.normalize("NFKD").replace(/[^\p{L}\p{N} ]+/gu, " ").trim().split(/\s+/).slice(0, 6).join(" ").slice(0, 48).trim() || "Mission";
+  const name = objective.normalize("NFKD").replace(/[^\p{L}\p{N} ]+/gu, " ").trim().split(/\s+/).filter((w) => !STOP.has(w.toLowerCase())).slice(0, 6).join(" ").slice(0, 48).trim() || "Mission";
   return `${name} ${id.slice(-5)}`;
 }
 

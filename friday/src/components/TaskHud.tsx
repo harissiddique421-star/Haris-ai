@@ -102,7 +102,7 @@ const ConfirmationDialog: React.FC<{ request: ConfirmationRequest; queued: numbe
   }, [request.id]);
 
   const secondsLeft = Math.max(0, Math.round((Date.parse(request.expiresAt) - now) / 1000));
-  const details = Object.entries(request.details || {}).filter(([, value]) => value !== undefined && value !== null && value !== "").slice(0, 8);
+  const details = Object.entries(request.details || {}).filter(([key, value]) => key !== "mission" && value !== undefined && value !== null && value !== "").slice(0, 8);
 
   const answer = async (approved: boolean) => {
     setBusy(true);

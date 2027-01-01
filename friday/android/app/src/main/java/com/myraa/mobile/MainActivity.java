@@ -641,6 +641,11 @@ public class MainActivity extends Activity {
     @JavascriptInterface public String pcItem(String raw) { try { return raw == null || raw.length() > 20000 ? "This could not be saved." : PcLink.edit(MainActivity.this, new JSONObject(raw)); } catch (JSONException e) { return "This could not be saved."; } }
     /** Android's own file list; what the user picks goes to the PC. */
     @JavascriptInterface public void pcSendFile() { runOnUiThread(() -> { try { startActivity(PcShareActivity.choose(MainActivity.this)); } catch (RuntimeException e) { emit(json("type", "pc", "message", "The file list did not open.", "state", PcLink.state(MainActivity.this))); } }); }
+    @JavascriptInterface public void pcMission(String id, String act) { PcLink.mission(MainActivity.this, id, act); }
+    /** Missions on this phone (MissionPhone.java). The answer comes back as a "mission" event. */
+    @JavascriptInterface public void missionCall(String id, String raw) { MissionPhone.call(id, raw, prefs.getString("model", "gemini-3.5-flash"), MainActivity.this::readKey, MainActivity.this::emit); }
+    @JavascriptInterface public void missionCancel(String id) { MissionPhone.cancel(id); }
+    @JavascriptInterface public String missionSave(String raw) { return MissionPhone.save(MainActivity.this, raw); }
     @JavascriptInterface public boolean pcAsk(String text) { return !PcLink.ask(MainActivity.this, text).isEmpty(); }
     /** Settings > Survey: connected or not, the site, how many forms, and the last problem. */
     @JavascriptInterface public String surveyState() { return Survey.state(MainActivity.this).toString(); }

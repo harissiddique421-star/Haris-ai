@@ -106,7 +106,7 @@ export function MissionWork({ mission: m, onAct, onOpen }: { mission: MissionVie
   const odd = m.checks.filter(c => c.status !== 'pass'), good = m.checks.length - odd.length;
   return <><div className="line"><span>{MISSION[m.state]}</span><b>{m.progress}%</b></div><div className="meter wide" role="progressbar" aria-valuenow={m.progress} aria-label="Mission progress"><i style={{ width: `${m.progress}%` }} /></div>
     <p className="soft" role="status">{busy ? now?.text : ''}</p>
-    {!busy && <p className={m.state === 'FAILED' ? 'alert' : 'paper'}>{m.report}</p>}
+    {!busy && <p className={m.state === 'FAILED' ? 'alert' : undefined}>{m.report}</p>}
     {m.tasks.map(t => <div className="line" key={t.id}><span className={`tick ${t.state === 'done' ? 'full' : t.state === 'running' ? 'half' : ''}`} /><span>{t.title}<small className="soft"> {WHO[t.agent]}{t.attempts > 1 ? `, try ${t.attempts}` : ''}</small></span><b>{PART[t.state]}</b></div>)}
     {m.checks.length > 0 && <p className="soft">{good} {good === 1 ? 'check' : 'checks'} passed{odd.length ? `, ${odd.length} to look at` : ''}</p>}
     {odd.slice(0, 8).map((c, i) => <div className="line" key={i}><span>{c.target}: {c.detail}</span><b>{MARK[c.status]}</b></div>)}

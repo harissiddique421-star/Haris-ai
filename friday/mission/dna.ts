@@ -16,7 +16,8 @@ export interface MissionDna {
   reused: number;
 }
 
-const STOP = new Set("the a an and or for to of in on with my me is it make build create write please friday banao bana do kr karo kar ka ki ke ko aur or ek mera meri liye full complete professional new want need".split(" "));
+/** Words that say nothing about what is made. */
+export const STOP = new Set("the a an and or for to of in on with my me is it make build create write please friday banao bana do kr karo kar ka ki ke ko aur or ek mera meri liye full complete professional new want need".split(" "));
 export function words(text: string): string[] {
   return [...new Set((text.toLowerCase().match(/[\p{L}\p{N}]{2,}/gu) || []).filter((w) => !STOP.has(w)).map((w) => w.length > 4 ? w.replace(/(ing|es|s)$/, "") : w))].slice(0, 60);
 }

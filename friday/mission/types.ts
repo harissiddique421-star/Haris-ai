@@ -122,6 +122,8 @@ export interface SystemLoad { freeMemoryMb: number; totalMemoryMb: number; appMe
 export interface ApprovalRequest { missionId: string; capability: Capability; title: string; description: string; details: Record<string, unknown> }
 
 export interface MissionPorts {
+  /** What the planner must know about this device. */
+  note?: string;
   /** One structured model call. Throws MissionFault for problems that retrying cannot fix. */
   think(request: ThinkRequest, signal: AbortSignal): Promise<unknown>;
   search?(query: string, signal: AbortSignal): Promise<{ text: string; sources: Source[] }>;

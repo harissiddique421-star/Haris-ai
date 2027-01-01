@@ -279,7 +279,7 @@ test("code is checked without running it, and secrets are found", async () => {
   assert.equal(await ws.syntax("m.js", "import x from './x.js';\nexport const y = x;"), null); assert.equal(await ws.syntax("a.rb", "x"), undefined);
   const c = scanFiles([{ path: "a.js", text: "const k='AIzaSyA12345678901234567890123456789012'" }]); assert.equal(c[0].status, "fail"); assert.ok(!c[0].detail.includes("AIza"));
   const s = await setup((r) => r.agent === "planning" ? plan({ id: "a" }) : taskOf(r) ? say([{ tool: "read_file", path: ".env" }, write("a.txt", "x")]) : undefined);
-  const m = s.control.start("Read my keys please"); const done = await s.control.ended(m.id); assert.ok(done.log.some((e) => /read_file \.env \(did not work\)/.test(e.text)));
+  const m = s.control.start("Read my keys please"); const done = await s.control.ended(m.id); assert.ok(done.log.some((e) => /read \.env \(did not work\)/.test(e.text)));
 });
 
 test("the form sent to a provider has no length rules but keeps fields with those names", () => {

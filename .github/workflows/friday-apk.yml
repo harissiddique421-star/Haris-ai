@@ -44,6 +44,7 @@ jobs:
         run: |
           npx tsc --noEmit
           npm run test:mobile-actions
+          npm run test:mission
           npm run test:activation
       - name: Phone protection checks (Find my phone SMS, spam call rules)
         run: |
