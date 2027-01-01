@@ -24,6 +24,11 @@ import { ContactBook } from "../memory/contacts";
 import { WorkingMemory } from "../memory/workingMemory";
 import { TextConversation } from '../memory/textConversation';
 import { parseCharacterCommand } from '../shared/character/commands';
+import { AGENTS } from "../mission/agents";
+import { MissionControl } from "../mission/control";
+import { MissionDesk } from "../mission/node/desk";
+import { nodePorts } from "../mission/node/ports";
+import { MissionFiles } from "../mission/node/store";
 import { ModelRegistry } from "../models/registry";
 import { ModelRouter } from "../models/router";
 import { ModelError } from "../models/types";
@@ -87,6 +92,8 @@ export class MyraaRuntime {
   readonly audit: AuditLog;
   readonly executor: ActionExecutor;
   readonly manager: TaskManager;
+  /** Zero Gravity: several agents, one verified mission (docs/ZERO_GRAVITY.md). */
+  readonly missions: MissionDesk;
   readonly presence = new UserPresenceEngine();
   readonly conversation = new ConversationPresenceEngine();
   readonly social = new SocialState();
@@ -154,6 +161,9 @@ export class MyraaRuntime {
       },
       maxSteps: this.currentSettings.autonomy.maxSteps,
     });
+    this.missions = new MissionDesk(new MissionControl(nodePorts({
+      router: this.router, permissions: this.permissions, confirmations: this.confirmations, audit: this.audit, manager: this.manager, tasks: this.tasks, callAgent: options.callAgent, dataDir,
+    }), new MissionFiles(dataDir), rootScope), this.confirmations);
     this.utilities = new UtilityScheduler(dataDir, (event) => this.onUtilityFired(event));
     this.poses = new PoseStore(dataDir);
     this.characters = new CharacterLibrary();
@@ -174,6 +184,7 @@ export class MyraaRuntime {
       this.contacts.initialize(),
       this.poses.initialize(),
       this.textChat.initialize(),
+      this.missions.control.initialize(),
     ]);
     this.missedUtilities = await this.utilities.initialize();
     this.applySettings(this.currentSettings);
@@ -190,6 +201,14 @@ export class MyraaRuntime {
       this.conversation.setTaskRunning(running);
       if (change === "created") this.social.event("task_started");
       if (change === "finished") this.social.event(session.state === "completed" ? "task_succeeded" : "task_failed");
+    });
+    this.missions.control.subscribe((mission, event) => {
+      appEvents.publish("mission.event", { ...event, mission });
+      if (event.kind === "approval.required") this.speakTaskEvent("need_confirmation", "Mission ko aapki ijazat chahiye.", event.text, "high");
+      if (event.kind !== "mission.finished" || mission.state === "CANCELLED") return;
+      const ok = mission.state === "COMPLETED";
+      this.speakTaskEvent(ok ? "done" : "failed", ok ? "Mission mukammal ho gaya." : "Mission poora nahi ho saka.", `${mission.objective.slice(0, 160)}. ${mission.report}`, "normal");
+      if (ok) void this.options.remember(`Mission completed: ${mission.objective.slice(0, 200)}. Files are in ${mission.folder}.`, "episodic", 0.6).catch(() => {});
     });
     this.presence.onChange((change) => {
       this.conversation.updatePresence(this.presence.snapshot(), change);
@@ -379,6 +398,8 @@ export class MyraaRuntime {
   /** "FRIDAY stop" / Stop button / shortcut: halt every autonomous activity. */
   emergencyStop(reason: string): number {
     this.textChat.cancel();
+    // First the queue, or the next mission would start as soon as this one stops.
+    this.missions.control.cancelAll(reason);
     const count = this.manager.stopAll(reason);
     rootScope.cancelChildren(reason);
     this.audit.record(null, "system", `Emergency stop (${reason})`);
@@ -578,6 +599,21 @@ export class MyraaRuntime {
     }));
     app.post("/api/autonomy/stop", wrap((req) => ({ stopped: this.emergencyStop(String(req.body?.reason || "stop_button")) })));
 
+    // Zero Gravity missions
+    app.get("/api/missions", wrap(() => this.missions.control.list()));
+    app.post("/api/missions", wrap((req) => this.missions.start(String(req.body?.objective || ""), "text")));
+    app.get("/api/missions/agents", wrap(() => Object.values(AGENTS).map(({ id, name, does, limits, tools }) => ({ id, name, does, limits, tools }))));
+    app.get("/api/missions/:id", wrap((req) => this.missions.control.get(String(req.params.id))));
+    app.post("/api/missions/:id/:action", wrap((req) => {
+      const id = String(req.params.id);
+      switch (req.params.action) {
+        case "cancel": return { ok: this.missions.control.cancel(id) };
+        case "continue": return this.missions.control.continue(id);
+        case "open": return this.missions.open(id, String(req.body?.file || ""));
+        default: throw new Error("Unknown mission action.");
+      }
+    }));
+
     // confirmations & permissions
     app.get("/api/confirmations", wrap(() => this.confirmations.list()));
     app.post("/api/confirmations/:id", wrap((req) => ({
@@ -716,6 +752,7 @@ export class MyraaRuntime {
     for (const timer of this.timers) clearInterval(timer);
     this.utilities.dispose();
     void this.tasks.flush();
+    void this.missions.control.flush();
   }
 }
 

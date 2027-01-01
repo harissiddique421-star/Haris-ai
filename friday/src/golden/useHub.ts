@@ -2,11 +2,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { DayItem } from '../../link/dayStore';
 import type { FileMove } from '../../link/phoneFiles';
+import type { MissionView } from '../../mission/types';
 import type { Candle } from '../mobile/trading/indicators';
 import { readCandles, type Timeframe } from '../mobile/trading/market';
 
 export interface PhoneView { paired: boolean; online: boolean; name: string; seen: number; battery: number | null; charging: boolean; front: boolean; files: FileMove[]; code: { text: string; until: number } | null }
-export interface HubData { items: DayItem[]; phone: PhoneView; pc: { name: string; cpu: number; memory: number; uptime: number } }
+export interface HubData { missions?: MissionView[]; items: DayItem[]; phone: PhoneView; pc: { name: string; cpu: number; memory: number; uptime: number } }
 
 export async function send<T>(url: string, body?: unknown, signal?: AbortSignal, method = body === undefined ? 'GET' : 'POST'): Promise<T> {
   const r = await fetch(url, { method, signal, cache: 'no-store', ...(body === undefined ? {} : { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }) });
@@ -20,6 +21,8 @@ export async function candles(code: string, tf: Timeframe, count: number): Promi
   return readCandles(r.rows, tf);
 }
 
+export const busyMission = (m: MissionView) => !['COMPLETED', 'FAILED', 'CANCELLED'].includes(m.state);
+
 export function useHub(golden: boolean) {
   const [data, setData] = useState<HubData | null>(null), alive = useRef(true);
   const refresh = useCallback(async () => { try { const d = await send<HubData>('/api/jarvis?tabs=1'); if (alive.current) setData(d); } catch { /* the backend is starting or restarting; the last data stays */ } }, []);
@@ -30,6 +33,8 @@ export function useHub(golden: boolean) {
   }, [golden, refresh]);
   const moving = !!data?.phone.files.some(f => f.state === 'waiting' || f.state === 'moving');
   useEffect(() => { if (!moving) return; const t = setInterval(() => void refresh(), 700); return () => clearInterval(t); }, [moving, refresh]);
+  const mission = !!data?.missions?.some(busyMission);
+  useEffect(() => { if (!mission) return; const t = setInterval(() => void refresh(), 1200); return () => clearInterval(t); }, [mission, refresh]);
   return { data, refresh };
 }
 

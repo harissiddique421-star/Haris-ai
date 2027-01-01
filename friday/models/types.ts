@@ -97,6 +97,8 @@ export interface GenerateRequest {
   temperature?: number;
   maxOutputTokens?: number;
   reasoning?: "off" | "low" | "medium" | "high";
+  /** Answer from a live Google Search. Only Gemini models can; the router picks one. Not together with tools or a schema. */
+  webSearch?: boolean;
   /** Short label for logging/usage (e.g. "planner.step"). */
   purpose: string;
 }
@@ -118,6 +120,8 @@ export interface GenerateResponse {
   toolCalls: ToolCall[];
   /** Parsed structured output when a responseSchema was supplied. */
   json?: unknown;
+  /** Pages a live search really used. */
+  sources?: Array<{ title: string; url: string }>;
   usage: Usage;
   finishReason: string;
   modelId: string;

@@ -8,16 +8,22 @@ import { DayStore } from './dayStore';
 import { fileToPhone } from './fileWords';
 import { findFiles, selectedFiles } from './findFile';
 import { PhoneLink, type PhoneLinkOptions, type PhoneResult } from './phoneLink';
+import type { MissionDesk } from '../mission/node/desk';
+import { missionGoal } from '../mission/words';
 
-export const PHONE_TOOL = 'phoneAction', DAY_TOOL = 'dayPlan';
+export const PHONE_TOOL = 'phoneAction', DAY_TOOL = 'dayPlan', MISSION_TOOL = 'mission';
 const localDay = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
 export class JarvisHub {
   readonly day: DayStore; readonly phone: PhoneLink;
   private tabsSeen = 0;
   private last = os.cpus().map(c => c.times); private cpu = 0;
-  constructor(o: Omit<PhoneLinkOptions, 'items'>, private readonly get: typeof fetch = fetch) {
-    this.day = new DayStore(o.dataDir); this.phone = new PhoneLink({ ...o, items: this.day, runAsk: async text => { const f = fileToPhone(text, true); return f === null ? o.runAsk(text) : (await this.sendFile(f)).message; } });
+  constructor(private readonly o: Omit<PhoneLinkOptions, 'items' | 'missions'> & { missions?: MissionDesk }, private readonly get: typeof fetch = fetch) {
+    this.day = new DayStore(o.dataDir); this.phone = new PhoneLink({ ...o, items: this.day, runAsk: async text => {
+      const f = fileToPhone(text, true); if (f !== null) return (await this.sendFile(f)).message;
+      const goal = o.missions ? missionGoal(text) : null; if (!goal) return o.runAsk(text);
+      o.missions!.start(goal, 'phone'); return 'The mission started on the PC. You can follow it here.';
+    } });
   }
   async initialize() { await this.day.initialize(); await this.phone.initialize(); }
 
@@ -74,6 +80,7 @@ export class JarvisHub {
   /** The voice tools of the PC call (voiceTools.ts). */
   async tool(name: string, a: Record<string, unknown>): Promise<{ ok: boolean; result?: unknown; error?: string }> {
     try {
+      if (name === MISSION_TOOL) return this.o.missions?.voice(a) ?? { ok: false, error: 'Missions are not available.' };
       if (name === 'openFridayTab') {
         const text = String(a.text || '').trim().slice(0, 12_000); if (!text && a.kind !== 'youtube') return { ok: false, error: 'Say what to open.' };
         return this.openTab({ kind: String(a.kind || ''), title: String(a.title || '').slice(0, 80), text }) ? { ok: true, result: 'Opened as a tab on the screen of FRIDAY.' } : { ok: false, error: "FRIDAY's tab screen is not open. Use openWebsite or a search tool instead." };
@@ -96,7 +103,7 @@ export class JarvisHub {
 
   registerRoutes(app: Express) {
     const wrap = (f: (req: Request) => unknown) => async (req: Request, res: Response) => { try { res.json(await f(req) ?? { ok: true }); } catch (e) { res.status(400).json({ error: e instanceof Error ? e.message : String(e) }); } };
-    app.get('/api/jarvis', wrap(req => { if (req.query.tabs === '1') this.tabsSeen = Date.now(); return { items: this.day.list(), phone: this.phone.state(), pc: this.pc() }; }));
+    app.get('/api/jarvis', wrap(req => { if (req.query.tabs === '1') this.tabsSeen = Date.now(); return { items: this.day.list(), phone: this.phone.state(), pc: this.pc(), missions: this.o.missions?.control.list().slice(0, 12) ?? [] }; }));
     app.post('/api/day', wrap(req => this.day.save(req.body || {})));
     app.post('/api/phone/pair', wrap(() => this.phone.startPairing()));
     app.post('/api/phone/pair/cancel', wrap(() => this.phone.stopPairing()));

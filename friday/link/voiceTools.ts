@@ -1,9 +1,9 @@
 /** The live voice's tools for the golden home: work tabs on this screen, the connected phone, and the shared day. */
 import { Type } from '@google/genai';
-import { DAY_TOOL, PHONE_TOOL } from './hub';
+import { DAY_TOOL, MISSION_TOOL, PHONE_TOOL } from './hub';
 
 export const TAB_TOOL = 'openFridayTab';
-export const HUB_TOOLS = new Set([TAB_TOOL, PHONE_TOOL, DAY_TOOL]);
+export const HUB_TOOLS = new Set([TAB_TOOL, PHONE_TOOL, DAY_TOOL, MISSION_TOOL]);
 export const TAB_KINDS = ['website', 'youtube', 'search', 'chart', 'writing'] as const;
 
 const text = (description: string) => ({ type: Type.STRING, description });
@@ -14,6 +14,8 @@ export const HUB_TOOL_DECLARATIONS = [
     parameters: { type: Type.OBJECT, properties: { action: { type: Type.STRING, enum: ['status', 'ring', 'stop_ring', 'call', 'open_app', 'play_youtube', 'torch', 'say', 'copy', 'send_file'] }, text: text('Who to call, which app, what to play, say or copy. For send_file: the file name or full path; leave it out for "this file", then the file marked in the folder window is sent.'), on: { type: Type.BOOLEAN, description: 'For torch.' } }, required: ['action'] } },
   { name: DAY_TOOL, description: "The user's plan for a day, weekly goals and notes, shared with their phone.",
     parameters: { type: Type.OBJECT, properties: { command: { type: Type.STRING, enum: ['list', 'add', 'done', 'delete'] }, kind: { type: Type.STRING, enum: ['plan', 'goal', 'note'] }, text: text('The item, or words from it.'), day: text('YYYY-MM-DD, for a plan; today when left out.'), time: text('HH:MM, 24 hours, for a plan.'), id: text('From list, when several match.') }, required: ['command'] } },
+  { name: MISSION_TOOL, description: 'A mission: several agents (research, planning, coding, testing, security, recovery) make one bigger result in files, like a complete website, a small web app or a researched report, and check it. Runs for several minutes in the background.',
+    parameters: { type: Type.OBJECT, properties: { action: { type: Type.STRING, enum: ['start', 'status', 'stop', 'continue'] }, objective: text('For start: everything the user said about the wanted result, in full.') }, required: ['action'] } },
 ];
 
 /** `tabs`: the golden home is open, so websites belong there and not in the Windows browser. */
@@ -26,5 +28,6 @@ export const hubInstructions = (tabs: boolean) => [
   ] : []),
   `- "Call Ali from my phone", "where is my phone", "open WhatsApp on my phone" → ${PHONE_TOOL}. Call someone only when the user asked for it in this conversation. Say what the phone answered; never claim it worked when it did not.`,
   `- "Send this file to my phone", "ye file mere mobile me bhej do" → ${PHONE_TOOL} with send_file, at once and without asking which file. Files from the phone arrive by themselves in Downloads, in the Friday folder.`,
+  `- "Build me a complete website", "start a mission", "website banao" → ${MISSION_TOOL} with start, once. Single actions in an app or on a website stay with startTask. Never say a mission is finished unless its state is COMPLETED.`,
   `- Today's plan, goals and notes → ${DAY_TOOL}. Delete only what the user clearly named.`,
 ].join('\n');

@@ -614,6 +614,7 @@ async function startServer() {
   const hub = new JarvisHub({
     dataDir: COGNITION_DATA_DIR,
     secrets: secretStore,
+    missions: runtime.missions,
     log: (line) => logStartup(line),
     runAsk: async (text) => {
       const reply = await runtime.textChat.send(text);

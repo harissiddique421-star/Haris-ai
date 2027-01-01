@@ -5,7 +5,8 @@ import { analyse, linesFor, viewFrame, type Analysis, type FrameView, type Plan 
 import { drawChart } from '../mobile/trading/chart';
 import { price, resolveMarket, TIMEFRAMES, type Market, type Timeframe } from '../mobile/trading/market';
 import type { FileMove } from '../../link/phoneFiles';
-import { candles } from './useHub';
+import type { MissionView } from '../../mission/types';
+import { busyMission, candles } from './useHub';
 
 export const isDesktop = () => !!(window as unknown as { myraa?: { isDesktop?: boolean } }).myraa?.isDesktop;
 export const Steps = ({ list }: { list: string[] }) => <div className="did" role="status">{list.map((t, i) => <span key={i + t}>{t}</span>)}</div>;
@@ -95,6 +96,21 @@ export function ChartWork({ market: words, onSay, onStep, onDone }: { market: st
       <canvas ref={canvas} className="chart" role="img" aria-label={`${a.market.label} ${tf} chart`} />
       {chartRows(a).map(([k, v]) => <div className="line" key={k}><span>{k}</span><b>{v}</b></div>)}
       <p className="soft">{a.market.code === 'PAXGUSDT' ? 'This is the price of PAXG, a gold token, so your broker can show a slightly different price. ' : a.market.code === 'EURUSDT' ? 'This is Binance EUR/USDT, so your broker can show a slightly different price. ' : ''}Old results do not promise profit. You decide.</p></>}</>;
+}
+
+const MISSION: Record<MissionView['state'], string> = { CREATED: 'Waiting to start', ANALYZING: 'Looking at the job', PLANNING: 'Making a plan', WAITING_APPROVAL: 'Needs your yes', RUNNING: 'Agents are working', VERIFYING: 'Checking the result', RECOVERING: 'Repairing', COMPLETED: 'Finished and checked', FAILED: 'Not finished', CANCELLED: 'Stopped' };
+const WHO = { research: 'Research', planning: 'Planning', coding: 'Coding', testing: 'Testing', security: 'Security', recovery: 'Recovery' } as const;
+const PART = { pending: 'Waiting', running: 'Working', done: 'Done', failed: 'Failed', skipped: 'Skipped', cancelled: 'Stopped' } as const, MARK = { pass: 'Passed', fail: 'Problem', warn: 'Have a look', not_checked: 'Not checked' } as const;
+export function MissionWork({ mission: m, onAct, onOpen }: { mission: MissionView; onAct(action: 'cancel' | 'continue'): void; onOpen(file: string): void }) {
+  const busy = busyMission(m), page = m.files.find(f => /(^|\/)index\.html?$/i.test(f)) ?? m.files.find(f => /\.(html?|md|txt)$/i.test(f)), now = m.log[m.log.length - 1];
+  const odd = m.checks.filter(c => c.status !== 'pass'), good = m.checks.length - odd.length;
+  return <><div className="line"><span>{MISSION[m.state]}</span><b>{m.progress}%</b></div><div className="meter wide" role="progressbar" aria-valuenow={m.progress} aria-label="Mission progress"><i style={{ width: `${m.progress}%` }} /></div>
+    <p className="soft" role="status">{busy ? now?.text : ''}</p>
+    {!busy && <p className={m.state === 'FAILED' ? 'alert' : 'paper'}>{m.report}</p>}
+    {m.tasks.map(t => <div className="line" key={t.id}><span className={`tick ${t.state === 'done' ? 'full' : t.state === 'running' ? 'half' : ''}`} /><span>{t.title}<small className="soft"> {WHO[t.agent]}{t.attempts > 1 ? `, try ${t.attempts}` : ''}</small></span><b>{PART[t.state]}</b></div>)}
+    {m.checks.length > 0 && <p className="soft">{good} {good === 1 ? 'check' : 'checks'} passed{odd.length ? `, ${odd.length} to look at` : ''}</p>}
+    {odd.slice(0, 8).map((c, i) => <div className="line" key={i}><span>{c.target}: {c.detail}</span><b>{MARK[c.status]}</b></div>)}
+    <div className="row">{!busy && page && <button type="button" className="btn main" onClick={() => onOpen(page)}>Open the result</button>}{m.files.length > 0 && <button type="button" className="btn" onClick={() => onOpen('')}>Show in folder</button>}{busy && <button type="button" className="btn" onClick={() => onAct('cancel')}>Stop the mission</button>}{m.canContinue && <button type="button" className="btn main" onClick={() => onAct('continue')}>Continue</button>}</div></>;
 }
 
 export const BUSY_TASK = (t?: TaskView) => !!t && !TERMINAL_TASK_STATES.has(t.state);

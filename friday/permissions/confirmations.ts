@@ -25,7 +25,7 @@ export interface ConfirmationRequest {
 export interface ConfirmationAnswer {
   approved: boolean;
   remember?: "once" | "session";
-  via: "ui" | "voice" | "api" | "timeout" | "cancel";
+  via: "ui" | "voice" | "phone" | "api" | "timeout" | "cancel";
 }
 
 interface Pending {
