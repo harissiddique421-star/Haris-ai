@@ -21,7 +21,7 @@ final class MissionPhone {
 
   static void call(String id,String raw,String model,Key key,Out out){
     if(id==null||!id.matches("mission-[a-z0-9-]{1,60}"))return;
-    FutureTask<Void> job=new FutureTask<>(()->{
+    FutureTask<Void> job=new FutureTask<Void>(()->{
       JSONObject v;
       try{
         String k=key.read();if(k==null||k.isEmpty())throw new GeminiAccess.Failure("KEY_MISSING",0,"Add your Google key in Settings first.");
