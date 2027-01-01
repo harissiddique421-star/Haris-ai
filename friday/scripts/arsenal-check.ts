@@ -16,7 +16,7 @@ import { ConfirmationBroker } from "../permissions/confirmations";
 if (!process.env.CI) { console.error("This installs programs and is meant for a throw-away computer. Set CI=1 if this is one."); process.exit(2); }
 const dir = process.argv[3] || path.join(os.tmpdir(), "arsenal-check"), yes = new ConfirmationBroker(), bad: string[] = [];
 const a = new Arsenal({ dataDir: dir, confirmations: yes, audit: { record() {} } as never, getSecret: () => "", setSecret() {} }); await a.initialize();
-setInterval(() => { for (const r of yes.list()) yes.resolve(r.id, { approved: true, via: "api" }); }, 100).unref();
+setInterval(() => { for (const r of yes.list()) yes.resolve(r.id, { approved: true, via: "api" }); }, 100); // keeps the process alive while an install waits for its yes
 
 if (process.argv[2] === "install") {
   const want = TOOLS.filter((t) => t.use === "scan" && t.id !== "prowler").map((t) => ({ t, by: a.tools.plan(t.id).by })), alone = want.filter((w) => w.by === "winget" || w.by === "apt"), rest = want.filter((w) => w.by === "release" || w.by === "pip");

@@ -42,6 +42,13 @@ jobs:
       - run: npm ci --no-audit --no-fund --ignore-scripts
       - name: Engine and live view
         run: npm run test:arsenal
+      - name: Is winget here
+        if: runner.os == 'Windows'
+        shell: pwsh
+        continue-on-error: true
+        run: |
+          Get-Command winget -All | Format-List Source, CommandType
+          winget --version
       - name: Install the tools and prove their versions
         id: tools
         continue-on-error: true

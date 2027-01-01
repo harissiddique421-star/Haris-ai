@@ -46,14 +46,17 @@ export function runProgram(exe: string, args: string[], o: RunOptions): Promise<
 function known(): string[] {
   if (!WIN) return ["/usr/local/bin", "/opt/homebrew/bin", "/usr/bin", "/usr/sbin", "/sbin", "/bin", "/snap/bin"];
   const e = process.env, pf = [e.ProgramFiles, e["ProgramFiles(x86)"]].filter(Boolean) as string[];
-  return [e.LOCALAPPDATA && path.join(e.LOCALAPPDATA, "Microsoft", "WinGet", "Links"), e.ProgramFiles && path.join(e.ProgramFiles, "WinGet", "Links"), ...pf.flatMap((p) => ["Nmap", "Wireshark", "ClamAV", "KeePassXC", "osquery", "YARA", "Angry IP Scanner", "ZAP\\Zed Attack Proxy", "Docker\\Docker\\resources\\bin", "Autopsy\\bin", "ExifTool", "Cutter"].map((n) => path.join(p, n))), e.LOCALAPPDATA && path.join(e.LOCALAPPDATA, "Programs", "ExifTool"), e.LOCALAPPDATA && path.join(e.LOCALAPPDATA, "Programs", "BurpSuiteCommunity")].filter(Boolean) as string[];
+  return [e.LOCALAPPDATA && path.join(e.LOCALAPPDATA, "Microsoft", "WinGet", "Links"), e.LOCALAPPDATA && path.join(e.LOCALAPPDATA, "Microsoft", "WindowsApps"), e.ProgramFiles && path.join(e.ProgramFiles, "WinGet", "Links"), ...pf.flatMap((p) => ["Nmap", "Wireshark", "ClamAV", "KeePassXC", "osquery", "YARA", "Angry IP Scanner", "ZAP\\Zed Attack Proxy", "Docker\\Docker\\resources\\bin", "Autopsy\\bin", "ExifTool", "Cutter"].map((n) => path.join(p, n))), e.LOCALAPPDATA && path.join(e.LOCALAPPDATA, "Programs", "ExifTool"), e.LOCALAPPDATA && path.join(e.LOCALAPPDATA, "Programs", "BurpSuiteCommunity")].filter(Boolean) as string[];
 }
 /** The full path of a program, or "". Relative entries of PATH are skipped, so a file in a project folder is never taken for a tool. */
 export function findExe(names: string[], first: string[] = []): string {
   const dirs = [...first, ...(process.env.PATH || "").split(path.delimiter).filter((d) => path.isAbsolute(d)), ...known()], ends = WIN ? [".exe", ".cmd", ".bat"] : [""];
   for (const d of dirs) for (const n of names) for (const x of ends) {
     const f = path.join(d, WIN && /\.(exe|cmd|bat)$/i.test(n) ? n : n + x);
-    try { const s = fs.statSync(f); if (s.isFile() && (WIN || s.mode & 0o111)) return f; } catch { /* not here */ }
+    try { const s = fs.statSync(f); if (s.isFile() && (WIN || s.mode & 0o111)) return f; } catch {
+      // winget is an "app execution alias": it starts fine, but its file cannot be read like others. Only winget is taken this way, because Windows puts a false python.exe there too.
+      if (WIN && n === "winget") try { fs.lstatSync(f); return f; } catch { /* not here */ }
+    }
   }
   return "";
 }
