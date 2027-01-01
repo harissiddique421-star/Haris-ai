@@ -11,10 +11,11 @@ import type { ModelRouter } from "../../models/router";
 import { ModelError, type ModelTask } from "../../models/types";
 import type { ConfirmationBroker } from "../../permissions/confirmations";
 import type { PermissionEngine } from "../../permissions/engine";
+import { safeFetch } from "../../shared/netSafety";
 import { MissionFault, type AgentId, type MissionPorts, type SystemLoad } from "../types";
 import { FolderWorkspace, folderName } from "./workspace";
 
-const TASK: Record<AgentId, ModelTask> = { planning: "planning", research: "summarization", coding: "coding", testing: "planning", security: "coding", recovery: "planning" };
+const TASK: Record<AgentId, ModelTask> = { planning: "planning", research: "summarization", coding: "coding", testing: "planning", security: "coding", recovery: "planning", discovery: "planning", builder: "coding", execution: "coding", verification: "planning", delivery: "planning" };
 
 /** Providers reject some length rules; our own check of the answer still applies them. */
 export function wireSchema(s: unknown): unknown {
@@ -29,6 +30,19 @@ function fault(e: unknown): never {
   throw e;
 }
 
+/** One public JSON address, without a key or cookies. It may not send us on to another address, because the person allowed this one. */
+export async function getJson(url: string, signal: AbortSignal, get: typeof safeFetch = safeFetch): Promise<unknown> {
+  const r = await get(url, { maxRedirects: 0, headers: { accept: "application/json", "user-agent": "FRIDAY" }, signal: AbortSignal.any([signal, AbortSignal.timeout(20_000)]) });
+  if (!r.ok) { await r.body?.cancel().catch(() => {}); throw new Error(`The service answered with ${r.status}.`); }
+  const parts: Uint8Array[] = []; let size = 0;
+  for (const reader = r.body!.getReader(); ;) {
+    const { done, value } = await reader.read(); if (done) break;
+    size += value.length; if (size > 2_000_000) { await reader.cancel().catch(() => {}); throw new Error("The service sent more than 2 MB."); }
+    parts.push(value);
+  }
+  try { return JSON.parse(Buffer.concat(parts).toString("utf8")); } catch { throw new Error("The service did not answer with JSON."); }
+}
+
 export function systemLoad(): SystemLoad {
   const mb = (n: number) => Math.round(n / 1_048_576);
   return { freeMemoryMb: mb(os.freemem()), totalMemoryMb: mb(os.totalmem()), appMemoryMb: mb(process.memoryUsage().rss), cpus: os.cpus().length, uptimeSec: Math.round(os.uptime()), platform: process.platform };
@@ -36,6 +50,7 @@ export function systemLoad(): SystemLoad {
 
 export function nodePorts(o: {
   router: ModelRouter; permissions: PermissionEngine; confirmations: ConfirmationBroker; audit: AuditLog; manager: TaskManager; tasks: TaskStore; callAgent: AgentCall; dataDir: string;
+  services?: MissionPorts["services"]; workflows?: MissionPorts["workflows"];
 }): MissionPorts {
   const home = async () => {
     const r = await o.callAgent("knownFolder", { name: "documents" }).catch(() => null);
@@ -76,6 +91,8 @@ export function nodePorts(o: {
         });
       } finally { signal.removeEventListener("abort", stop); }
     },
+    getJson: (url, signal) => getJson(url, signal),
+    services: o.services, workflows: o.workflows,
     policy: (capability, context) => o.permissions.check(capability, context).decision,
     async ask(r, signal) {
       const { answer } = o.confirmations.request({ taskId: null, capability: r.capability, title: r.title, description: r.description, details: { ...r.details, mission: r.missionId }, allowRemember: false }, { signal, timeoutMs: 15 * 60_000 });

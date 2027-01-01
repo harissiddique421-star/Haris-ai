@@ -14,6 +14,7 @@ export interface MissionDna {
   agents: Partial<Record<AgentId, AgentStats>>;
   errors: Array<{ task: string; error: string; fix: string }>;
   reused: number;
+  domain?: string; tools?: string[]; skills?: string[]; missing?: string[]; approvals?: string[]; recoveries?: Array<{ error: string; action: string; worked: boolean }>; deliverables?: string[];
 }
 
 /** Words that say nothing about what is made. */
@@ -30,6 +31,8 @@ export function toDna(m: Mission): MissionDna {
     plan: m.tasks.filter((t) => !t.repair).map((t) => ({ title: safe(t.title, 90), agent: t.agent, dependsOn: t.dependsOn, writes: t.writes })),
     sequence: m.tasks.filter((t) => t.state === "done").sort((a, b) => (a.finishedAt || "").localeCompare(b.finishedAt || "")).map((t) => t.id),
     agents: m.agents, errors: m.errors.slice(-12).map((e) => ({ task: safe(e.task, 90), error: safe(e.error, 240), fix: safe(e.fix, 240) })), reused: 0,
+    domain: m.brief?.domain, tools: Object.keys(m.tools || {}), skills: (m.needs || []).filter((n) => n.use && n.state !== "missing").map((n) => n.use!), missing: (m.needs || []).filter((n) => n.state === "missing").map((n) => safe(`${n.what}: ${n.limitation || ""}`, 240)),
+    approvals: m.approvals.map((a) => `${a.approved ? "yes" : "no"}: ${safe(a.what, 120)}`).slice(-8), recoveries: (m.recoveries || []).slice(-8).map((r) => ({ error: safe(r.error, 200), action: safe(r.action, 200), worked: !!r.worked })), deliverables: (m.deliverables || []).map((d) => d.path),
   };
 }
 
@@ -46,5 +49,5 @@ export function similar(all: MissionDna[], objective: string, limit = 3): Array<
 export function experience(found: Array<{ dna: MissionDna }>): string {
   if (!found.length) return "";
   return "EARLIER MISSIONS LIKE THIS (experience only. Adapt it to the new objective; do not copy a plan that does not fit):\n" + found.map(({ dna: d }) =>
-    `- "${d.objective}" ended ${d.outcome} in ${Math.round(d.ms / 60_000)} min. Tasks: ${d.plan.map((p) => `${p.title} [${p.agent}]`).join("; ")}.${d.errors.length ? ` Problems met: ${d.errors.map((e) => `${e.error} (fixed by: ${e.fix || "not fixed"})`).join("; ")}` : ""}`).join("\n");
+    `- "${d.objective}" ended ${d.outcome} in ${Math.round(d.ms / 60_000)} min. Tasks: ${d.plan.map((p) => `${p.title} [${p.agent}]`).join("; ")}.${d.errors.length ? ` Problems met: ${d.errors.map((e) => `${e.error} (fixed by: ${e.fix || "not fixed"})`).join("; ")}` : ""}${d.skills?.length ? ` Used: ${d.skills.join(", ")}.` : ""}${d.missing?.length ? ` Was missing: ${d.missing.join("; ")}.` : ""}`).join("\n");
 }

@@ -177,3 +177,8 @@
 
 .gold .hidden-file { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
 .gold label.btn { cursor: pointer; } .gold label.btn:focus-within { outline: 2px solid #ffe2ae; outline-offset: 2px; }
+
+/* what a mission needed, made and repaired */
+.gold details { margin-top: 10px; } .gold details summary { cursor: pointer; min-height: 40px; display: flex; align-items: center; color: #ffcf8a; }
+.gold .line small { display: block; }
+.gold .line + h3, .gold .soft + h3 { margin-top: 18px; }

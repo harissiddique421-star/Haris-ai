@@ -2,12 +2,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { DayItem } from '../../link/dayStore';
 import type { FileMove } from '../../link/phoneFiles';
+import type { SkillView } from '../../mission/skills';
 import type { MissionView } from '../../mission/types';
 import type { Candle } from '../mobile/trading/indicators';
 import { readCandles, type Timeframe } from '../mobile/trading/market';
 
 export interface PhoneView { paired: boolean; online: boolean; name: string; seen: number; battery: number | null; charging: boolean; front: boolean; files: FileMove[]; code: { text: string; until: number } | null }
-export interface HubData { missions?: MissionView[]; items: DayItem[]; phone: PhoneView; pc: { name: string; cpu: number; memory: number; uptime: number } }
+export interface HubData { missions?: MissionView[]; skills?: SkillView[]; items: DayItem[]; phone: PhoneView; pc: { name: string; cpu: number; memory: number; uptime: number } }
 
 export async function send<T>(url: string, body?: unknown, signal?: AbortSignal, method = body === undefined ? 'GET' : 'POST'): Promise<T> {
   const r = await fetch(url, { method, signal, cache: 'no-store', ...(body === undefined ? {} : { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }) });

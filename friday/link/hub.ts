@@ -25,7 +25,9 @@ export class JarvisHub {
       o.missions!.start(goal, 'phone'); return 'The mission started on the PC. You can follow it here.';
     } });
   }
-  async initialize() { await this.day.initialize(); await this.phone.initialize(); }
+  async initialize() {
+    if (this.o.missions) this.o.missions.toPhone = paths => this.soon(this.sendFile('', paths));
+    await this.day.initialize(); await this.phone.initialize(); }
 
   /** The golden home asks for its data every few seconds; a hidden window is slowed to about once a minute. */
   tabsOpen(now = Date.now()) { return now - this.tabsSeen < 90_000; }
@@ -103,7 +105,7 @@ export class JarvisHub {
 
   registerRoutes(app: Express) {
     const wrap = (f: (req: Request) => unknown) => async (req: Request, res: Response) => { try { res.json(await f(req) ?? { ok: true }); } catch (e) { res.status(400).json({ error: e instanceof Error ? e.message : String(e) }); } };
-    app.get('/api/jarvis', wrap(req => { if (req.query.tabs === '1') this.tabsSeen = Date.now(); return { items: this.day.list(), phone: this.phone.state(), pc: this.pc(), missions: this.o.missions?.control.list().slice(0, 12) ?? [] }; }));
+    app.get('/api/jarvis', wrap(req => { if (req.query.tabs === '1') this.tabsSeen = Date.now(); return { items: this.day.list(), phone: this.phone.state(), pc: this.pc(), missions: this.o.missions?.control.list().slice(0, 12) ?? [], skills: this.o.missions?.control.skillList() ?? [] }; }));
     app.post('/api/day', wrap(req => this.day.save(req.body || {})));
     app.post('/api/phone/pair', wrap(() => this.phone.startPairing()));
     app.post('/api/phone/pair/cancel', wrap(() => this.phone.stopPairing()));

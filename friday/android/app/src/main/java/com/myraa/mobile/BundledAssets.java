@@ -20,7 +20,7 @@ final class BundledAssets {
   private BundledAssets() {}
 
   static final String HOST = "appassets.androidplatform.net";
-  static final String CSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' blob: wss://generativelanguage.googleapis.com; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'";
+  static final String CSP = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' blob: wss://generativelanguage.googleapis.com; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'";
 
   static WebResourceResponse serve(Context context, WebResourceRequest request) {
     Uri uri = request.getUrl();

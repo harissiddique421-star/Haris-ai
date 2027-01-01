@@ -1,5 +1,7 @@
 # Friday Zero Gravity: missions
 
+The newer stages (finding and making capabilities, permission levels, delivery) are described in [GODMODE.md](GODMODE.md).
+
 One command becomes one checked result. "Build a complete professional website for Sunrise Bakery" makes a plan, several agents
 do the parts, the real files are checked, what is wrong is repaired, and only then is the mission called finished.
 

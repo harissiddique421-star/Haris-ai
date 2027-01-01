@@ -218,7 +218,7 @@ final class PcLink {
   }
   /** approve or refuse a question of a mission; cancel or continue a mission. */
   static void mission(Context c,String id,String act){
-    if(id==null||act==null||!id.matches("[A-Za-z0-9-]{3,80}")||!act.matches("approve|refuse|cancel|continue"))return;
+    if(id==null||act==null||!id.matches("[A-Za-z0-9-]{3,80}")||!act.matches("approve|refuse|cancel|continue|deliver"))return;
     synchronized(LOCK){if(!paired(c))return;missionActs.put(id,act);}nudge();
   }
   /** Returns the id of the request, or "" when no PC is connected. */

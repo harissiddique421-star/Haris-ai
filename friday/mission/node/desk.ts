@@ -5,13 +5,16 @@ import type { ConfirmationBroker } from "../../permissions/confirmations";
 import { AGENTS } from "../agents";
 import type { MissionControl } from "../control";
 import { cleanPath } from "../security";
+import { missionNotes } from "../notes";
 import type { Mission, MissionView } from "../types";
 
 export interface MissionAsk { id: string; mission: string; title: string; text: string; detail: string }
 /** A short copy for the phone: no folder path and no file contents. */
-export interface PhoneMission { id: string; objective: string; state: string; progress: number; report: string; canContinue: boolean; tasks: Array<{ title: string; agent: string; state: string }>; asks: Array<Omit<MissionAsk, "mission">> }
+export interface PhoneMission { id: string; objective: string; state: string; progress: number; report: string; canContinue: boolean; tasks: Array<{ title: string; agent: string; state: string }>; asks: Array<Omit<MissionAsk, "mission">>; notes?: string[]; files?: number }
 
 export class MissionDesk {
+  /** Set by the phone link: sends files over the encrypted connection to the paired phone. */
+  toPhone?: (paths: string[]) => Promise<{ ok: boolean; message: string }>;
   constructor(readonly control: MissionControl, private readonly confirmations: ConfirmationBroker) {}
 
   asks(): MissionAsk[] {
@@ -24,7 +27,7 @@ export class MissionDesk {
   forPhone(): PhoneMission[] {
     const asks = this.asks();
     return this.control.list().slice(0, 5).map((m) => ({
-      id: m.id, objective: m.objective.slice(0, 200), state: m.state, progress: m.progress, report: m.report.slice(0, 600), canContinue: m.canContinue,
+      id: m.id, objective: m.objective.slice(0, 200), state: m.state, progress: m.progress, report: m.report.slice(0, 600), canContinue: m.canContinue, notes: missionNotes(m), files: m.deliverables.length,
       tasks: m.tasks.slice(0, 14).map((t) => ({ title: t.title, agent: AGENTS[t.agent].name, state: t.state })),
       asks: asks.filter((a) => a.mission === m.id).map(({ mission: _m, ...a }) => a),
     }));
@@ -34,6 +37,7 @@ export class MissionDesk {
   fromPhone(act: unknown): void {
     const a = act as { id?: unknown; act?: unknown }, id = String(a?.id || "");
     if (a?.act === "approve" || a?.act === "refuse") { if (this.asks().some((x) => x.id === id)) this.confirmations.resolve(id, { approved: a.act === "approve", via: "phone" }); return; }
+    if (a?.act === "deliver") { void this.deliver(id).catch(() => {}); return; }
     try { if (a?.act === "cancel") this.control.cancel(id); else if (a?.act === "continue") this.control.continue(id); } catch { /* already running or gone */ }
   }
 
@@ -50,6 +54,13 @@ export class MissionDesk {
   }
 
   start(objective: string, origin: Mission["origin"]): MissionView { return this.control.start(objective, origin); }
+
+  /** Sends the checked results to the owner's paired phone. */
+  async deliver(id: string): Promise<{ ok: boolean; message: string }> {
+    const m = this.control.get(id); if (!m.deliverables.length || m.state !== "COMPLETED") throw new Error("This mission has no finished result yet.");
+    if (!this.toPhone) throw new Error("No phone is connected.");
+    return this.toPhone(m.deliverables.map((d) => path.join(m.folder, ...cleanPath(d.path).split("/"))));
+  }
 
   /** Shows the folder, or opens a page or text that a finished mission made. Only on the owner's press. */
   open(id: string, file: string): { ok: boolean } {
