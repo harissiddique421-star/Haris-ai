@@ -58,6 +58,13 @@ test("Nikto: every wanted group of checks runs, the speed limit is kept, and an 
   assert.equal(all.findings.length, 1); assert.deepEqual(all.gaps, [], "old Nikto prints this line once at the start of every run"); assert.match(all.notes.join(), /2989 checks/); assert.equal(cut.gaps.length, 1);
 });
 
+test("ClamAV: missing signatures are fetched into FRIDAY's own folder, then used", () => {
+  const c = CHECKS.find((x) => x.id === "clamav")!, data = temp(), l = { t: { kind: "folder", value: "/x" }, data } as never, own = `--database=${path.join(data, "clamav")}`, args = () => (c.job!(l, 1) as { args: string[] }).args, fix = c.repair!;
+  for (const said of ["LibClamAV Error: cl_load: No such file or directory: C:\\Program Files\\ClamAV\\database", "LibClamAV Error: cli_loaddbdir: No supported database files found in /var/lib/clamav"]) assert.match(said, fix.when);
+  assert.ok(!args().includes(own), "an empty folder is not used"); const f = (fix.args as (l: never) => string[])(l); assert.ok(f.includes(`--datadir=${path.join(data, "clamav")}`)); assert.match(fs.readFileSync(path.join(data, "freshclam.conf"), "utf8"), /^DatabaseMirror database\.clamav\.net$/m);
+  assert.ok(!args().includes(own), "not before they have come"); fix.done!(l); assert.ok(args().includes(own)); fs.utimesSync(path.join(data, "clamav", "fetched"), new Date(0), new Date(0)); assert.ok(!args().includes(own), "old signatures are fetched again");
+});
+
 test("1, 2, 12: a tool counts as installed only after it answered with its version, and a missing one is named", async () => {
   const good = (await make("ok")), none = (await make()), wrong = (await make("other")); 
   assert.equal(good.tools.get("nmap")!.state, "NOT_INSTALLED", "nothing is claimed before the check");

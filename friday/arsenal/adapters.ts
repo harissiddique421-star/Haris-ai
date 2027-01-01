@@ -1,4 +1,5 @@
 /** How each program is started and how its result is read. Arguments are fixed lists; a target can never become an option. */
+import fs from "node:fs";
 import path from "node:path";
 import { connectPorts, abuseIp, apiLook, codeLook, connections, cpeOf, depsLook, dnsRecords, fileLook, integrity, logLook, portFinding, shodan, systemLook, tlsLook, versionsLook, virusTotal, webFiles, webHeaders, wifiLook, type Found, type FoundHost, type Look } from "./native";
 import { hostOfTarget } from "./scope";
@@ -11,7 +12,7 @@ export interface Check {
   tried: "real" | "sample";
   tool?: string; job?(l: Look, level: Level): Job | string; line?(text: string): Partial<OpEvent> | null; read?(text: string, l: Look): Found;
   /** A known first-time problem of the program, and the one step that repairs it. */
-  repair?: { when: RegExp; exe?: string; args: string[]; says: string };
+  repair?: { when: RegExp; exe?: string; args: string[] | ((l: Look) => string[]); says: string; /** Runs after the step succeeded, before the program is started again. */ done?(l: Look): void };
   native?(l: Look): Promise<Found>; /** Only if this one is not possible. */ insteadOf?: string;
 }
 const found = (findings: RawFinding[] = [], assets: FoundHost[] = [], notes: string[] = []): Found => ({ findings, assets, notes, gaps: [] });
@@ -60,6 +61,12 @@ export function readK6(text: string, host: string): Found { const d = json<{ met
 const WORDS = [".git/HEAD", ".env", ".svn/entries", ".htpasswd", "admin", "backup", "backup.zip", "backup.sql", "config.php.bak", "database.sql", "db.sql", "debug", "dump.sql", "info.php", "old", "phpinfo.php", "phpmyadmin", "private", "robots.txt", "server-status", "site.zip", "sitemap.xml", "staging", "test", "test.php", "tmp", "uploads", "web.config", "wp-config.php.bak", "www.zip", "friday-no-such-page"];
 const HOSTS: TargetKind[] = ["host", "domain"], WEB: TargetKind[] = ["url", "domain", "host"];
 const C = (c: Check) => c;
+/** ClamAV's signatures in FRIDAY's own folder: the one of the program needs administrator rights, and on Windows it does not even exist at first. */
+const clam = (l: Look) => path.join(l.data, "clamav"), clamFresh = (l: Look) => { try { return Date.now() - fs.statSync(path.join(clam(l), "fetched")).mtimeMs < 3 * 86_400_000; } catch { return false; } };
+function freshclam(l: Look): string[] {
+  const dir = clam(l), conf = path.join(l.data, "freshclam.conf"); fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(conf, `DatabaseMirror database.clamav.net\n${process.getuid?.() === 0 ? "DatabaseOwner root\n" : ""}`); return [`--config-file=${conf}`, `--datadir=${dir}`, "--stdout"];
+}
 export const CHECKS: Check[] = [
   C({ id: "nmap-hosts", name: "Find devices", type: "hosts", kinds: ["network", "host"], level: 1, agent: "network", phase: 0, tried: "real", tool: "nmap", job: (l) => nmapJob(l, ["-sn"], 10), line: nmapLine, read: readNmap }),
   C({ id: "nmap-quick", name: "Most used ports", type: "ports", kinds: [...HOSTS, "network", "this-pc"], level: 1, agent: "network", phase: 0, tried: "real", tool: "nmap", job: (l) => nmapJob(l, ["-sT", "-F", ...(l.t.kind === "network" ? [] : ["-Pn"])], 15), line: nmapLine, read: readNmap }),
@@ -92,7 +99,7 @@ export const CHECKS: Check[] = [
   C({ id: "checkov", name: "Cloud and Docker files", type: "cloud", kinds: ["folder"], level: 1, agent: "cloud", phase: 1, heavy: true, tried: "real", tool: "checkov", job: (l) => ({ args: ["-d", l.t.value, "-o", "json", "--quiet", "--compact", "--skip-download"], ok: [0, 1], minutes: 15 }), read: (s, l) => readCheckov(s, l.t) }),
   C({ id: "prowler", name: "AWS account", type: "cloud", kinds: ["cloud"], level: 2, agent: "cloud", phase: 1, heavy: true, tried: "sample", tool: "prowler", job: (l) => ({ args: ["aws", "--profile", l.t.value, "-M", "json-ocsf", "-o", l.dir, "-F", "aws", "--no-banner", "--ignore-exit-code-3"], file: "aws.ocsf.json", minutes: 90 }), read: (s, l) => readProwler(s, l.t) }),
   C({ id: "file", name: "Kind and fingerprint", type: "malware", kinds: ["file", "folder"], level: 1, agent: "malware", phase: 1, tried: "real", native: fileLook }),
-  C({ id: "clamav", name: "Known malware", type: "malware", kinds: ["file", "folder"], level: 1, agent: "malware", phase: 1, heavy: true, tried: "real", tool: "clamav", repair: { when: /No supported database files found|Can't (open|access) (file|directory)/i, exe: "freshclam", args: ["--stdout"], says: "ClamAV has no signatures yet. They are fetched once from its maker." }, job: (l) => ({ args: ["-r", "--infected", "--stdout", l.t.value], ok: [0, 1], minutes: 60 }), read: (s, l) => readClam(s, l.t) }),
+  C({ id: "clamav", name: "Known malware", type: "malware", kinds: ["file", "folder"], level: 1, agent: "malware", phase: 1, heavy: true, tried: "real", tool: "clamav", repair: { when: /No supported database files found|cl_load: (No such file|Access denied)|Can't (open|access) (file|directory)/i, exe: "freshclam", args: freshclam, done: (l) => fs.writeFileSync(path.join(clam(l), "fetched"), new Date().toISOString()), says: "ClamAV has no signatures yet. They are fetched once from its maker." }, job: (l) => ({ args: ["-r", "--infected", "--stdout", ...(clamFresh(l) ? [`--database=${clam(l)}`] : []), l.t.value], ok: [0, 1], minutes: 60 }), read: (s, l) => readClam(s, l.t) }),
   C({ id: "yara", name: "Your YARA rules", type: "malware", kinds: ["file", "folder"], level: 1, agent: "malware", phase: 1, tried: "real", tool: "yara", job: (l) => ({ args: ["-r", "-m", "-w", path.join(l.data, "rules", "index.yar"), l.t.value], minutes: 20 }), read: (s, l) => readYara(s, l.t) }),
   C({ id: "exiftool", name: "Hidden facts in files", type: "integrity", kinds: ["file", "folder"], level: 1, agent: "forensics", phase: 1, tried: "real", tool: "exiftool", job: (l) => ({ args: ["-json", "-r", "-q", l.t.value], ok: [0, 1], minutes: 10 }), read: (s, l) => s.trim() ? readExif(s, l.t) : found([], proj(l.t)) }),
   C({ id: "integrity", name: "Changed files", type: "integrity", kinds: ["folder", "file"], level: 1, agent: "forensics", phase: 1, tried: "real", native: integrity }),
