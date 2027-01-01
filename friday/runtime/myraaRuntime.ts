@@ -35,6 +35,7 @@ import { ModelRouter } from "../models/router";
 import { ModelError } from "../models/types";
 import * as native from "../native/win32";
 import { ConfirmationBroker } from "../permissions/confirmations";
+import { modelReport } from "../models/compat";
 import { PermissionEngine } from "../permissions/engine";
 import { CAPABILITY_INFO, type Capability, type Decision, type MessageConfirmationMode } from "../permissions/types";
 import { ConversationPresenceEngine, type ProactiveReason, type Priority } from "../presence/conversationPresence";
@@ -215,6 +216,13 @@ export class MyraaRuntime {
       this.speakTaskEvent(ok ? "done" : "failed", ok ? "Mission mukammal ho gaya." : "Mission poora nahi ho saka.", `${mission.objective.slice(0, 160)}. ${mission.report}`, "normal");
       if (ok) void this.options.remember(`Mission completed: ${mission.objective.slice(0, 200)}. Files are in ${mission.folder}.`, "episodic", 0.6).catch(() => {});
     });
+    this.missions.control.echo.subscribe(() => appEvents.publish("echo.changed", {}));
+    this.missions.control.echo.onEnd = (job) => {
+      if (job.state === "CANCELLED" || job.by === "mission") return;
+      const ok = ["REGISTERED", "REUSED", "READY"].includes(job.state);
+      // The state is said as it is; nothing is called learned that was not registered.
+      this.speakTaskEvent(job.state === "WAITING_APPROVAL" ? "need_confirmation" : ok ? "done" : "failed", job.state === "REGISTERED" ? "Nayi skill test ho kar save ho gayi." : ok ? "Yeh kaam pehle se aata hai." : job.state === "WAITING_APPROVAL" ? "Skill ka behtar version aapki ijazat ka intezar kar raha hai." : "Yeh skill nahi ban saki.", `ECHO, "${job.want.slice(0, 160)}": ${job.state}. ${job.report}`, "normal");
+    };
     this.presence.onChange((change) => {
       this.conversation.updatePresence(this.presence.snapshot(), change);
       appEvents.publish("presence.changed", { ...this.presence.snapshot(), change });
@@ -405,6 +413,7 @@ export class MyraaRuntime {
     this.textChat.cancel();
     // First the queue, or the next mission would start as soon as this one stops.
     this.missions.control.cancelAll(reason);
+    this.missions.control.echo.cancelAll(reason);
     const count = this.manager.stopAll(reason);
     rootScope.cancelChildren(reason);
     this.audit.record(null, "system", `Emergency stop (${reason})`);
@@ -620,6 +629,30 @@ export class MyraaRuntime {
         case "deliver": return this.missions.deliver(id);
         case "open": return this.missions.open(id, String(req.body?.file || ""));
         default: throw new Error("Unknown mission action.");
+      }
+    }));
+
+    // Project ECHO
+    const echo = this.missions.control.echo;
+    app.get("/api/echo", wrap(() => ({ ...echo.view(), asks: this.missions.echoForPhone().asks, models: modelReport(this.router) })));
+    app.get("/api/echo/skill/:id", wrap((req) => echo.skill(String(req.params.id))));
+    app.get("/api/echo/export", wrap((req) => echo.export(typeof req.query.id === "string" && req.query.id ? [req.query.id] : undefined)));
+    app.post("/api/echo/import", wrap(async (req) => ({ taken: await echo.import(req.body) })));
+    app.post("/api/echo/learn", wrap((req) => echo.learn(String(req.body?.want || ""))));
+    app.post("/api/echo/cancel", wrap((req) => ({ ok: echo.cancel(String(req.body?.id || "")) })));
+    app.post("/api/echo/auto", wrap((req) => echo.setAuto(req.body?.on === true)));
+    app.post("/api/echo/skill", wrap(async (req) => {
+      const id = String(req.body?.id || "");
+      switch (req.body?.act) {
+        case "improve": return { text: "ECHO is working on a better version.", job: echo.improve(id, String(req.body?.how || "")) };
+        case "approve": return { text: await echo.approve(id) };
+        case "refuse": return { text: await echo.refuse(id) };
+        case "disable": return { text: echo.disable(id) };
+        case "enable": return { text: await echo.enable(id) };
+        case "restore": return { text: await echo.restore(id, Number(req.body?.rev)) };
+        case "remove": if (!echo.remove(id)) throw new Error("This skill was not found."); return { text: "Removed." };
+        case "test": return echo.test(id);
+        default: throw new Error("Unknown action.");
       }
     }));
 

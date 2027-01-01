@@ -10,6 +10,13 @@ export function missionGoal(raw: string): string | null {
   if (m) return /^(?:mat|nahi|nahin|na)\b/i.test(m[1].trim()) ? null : m[1].trim().replace(/^(?:ek|aik|naya|nayi)$/i, '');
   return websiteGoal(text);
 }
+/** "Learn to do this", in the person's own words. '' when they did not say what, null for anything else. */
+export function skillGoal(raw: string): string | null {
+  const text = raw.replace(/\s+/g, " ").trim().replace(/^(?:hey |ok )?friday[,:!]?\s+/i, "").replace(/[.!?؟۔]+$/, "");
+  const m = text.match(/^(?:please )?echo[,:]?\s+(?:learn|make|create|build|seekho|banao)(?: (?:how )?to| (?:a|an)(?: new)? skill(?: (?:that|to|for|which))?)?\b\s*(.*)$/i) || text.match(/^(?:please )?learn (?:how )?to\s+(.+)$/i)
+    || text.match(/^(?:please )?(?:make|create|build|write|add)(?: me)?(?: a| an)?(?: new)? skill\b(?: (?:that|to|for|which))?\s*(.*)$/i) || text.match(/^(?:(?:ek|aik) )?(?:naya |nayi )?skill (?:banao|bnao|seekho|bana ?do)[,:]?\s*(?:jo |ke |k )?(.*)$/i) || text.match(/^(.+?) (?:ka|ki|wala|wali) (?:naya |nayi )?skill (?:banao|bnao|seekho|bana ?do)$/i);
+  return m ? m[1].trim() : null;
+}
 /** A website or app asked for without the word mission. */
 function websiteGoal(text: string): string | null {
   const m = text.match(new RegExp(`^(?:please )?(?:build|create|make|develop|design|code)(?: me| us)? .*\\b${THING}\\b`, 'i')) || text.match(new RegExp(`\\b${THING}\\b.* (?:bana ?do|banao|bnao|bana ?kar ?do|tayy?ar karo)\\b`, 'i')) || text.match(new RegExp(`\\b${THING}\\b (?:bana ?do|banao|bnao|tayy?ar karo)\\b`, 'i'));

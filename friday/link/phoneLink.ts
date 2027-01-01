@@ -23,7 +23,7 @@ export interface PhoneLinkOptions {
   /** Does what the phone asked of this PC; the PC's own permission questions still appear on the PC. */
   runAsk(text: string): Promise<string>;
   /** Zero Gravity missions of this PC: what the phone shows, and what was pressed there. */
-  missions?: { forPhone(): unknown[]; fromPhone(act: unknown): void };
+  missions?: { forPhone(): unknown[]; fromPhone(act: unknown): void; echoForPhone?(): unknown; swapSkills?(m: unknown): unknown };
   /** Where files from the phone go. */
   inbox?(): string;
   changed?(): void; port?: number; address?(): string | Promise<string>; codeMs?: number; commandMs?: number; log?(line: string): void;
@@ -189,7 +189,7 @@ export class PhoneLink {
     for (const [id, a] of this.asks) if (Date.now() - a.at > 3_600_000) this.asks.delete(id);
     for (const a of Array.isArray(m.missionActs) ? m.missionActs.slice(0, 10) : []) this.o.missions?.fromPhone(a);
     this.tell(); const day = this.o.items.since(Number(m.rev) || 0);
-    return { ...day, commands: [...this.waiting.values()].filter(w => w.until > Date.now()).map(w => w.command), answers: asks.map((a: any) => ({ id: a.id, text: this.asks.get(a.id)?.answer })).filter((a: any) => a.text), missions: this.o.missions?.forPhone() ?? [], pc: os.hostname().slice(0, 40) };
+    return { ...day, commands: [...this.waiting.values()].filter(w => w.until > Date.now()).map(w => w.command), answers: asks.map((a: any) => ({ id: a.id, text: this.asks.get(a.id)?.answer })).filter((a: any) => a.text), missions: this.o.missions?.forPhone() ?? [], echo: this.o.missions?.echoForPhone?.(), ...(m.skills ? { skills: this.o.missions?.swapSkills?.(m.skills) } : {}), pc: os.hostname().slice(0, 40) };
   }
   private start(id: string, text: string) {
     const entry: { text: string; answer?: string; at: number } = { text, at: Date.now() }; this.asks.set(id, entry);

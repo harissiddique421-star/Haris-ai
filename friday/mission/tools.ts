@@ -155,12 +155,12 @@ export async function useTool(a: AgentAction, c: ToolContext): Promise<string> {
       if (skill && !c.skills.ready(skill)) return `NOT DONE: the skill "${name}" changed after its tests or failed too often, so it is not used.`;
       const host = service || hostOf(skill!.url);
       if (host) { const yes = await c.permit("NETWORK_API", { detail: host }, { title: "Use a web service", description: `Send this request to ${host}?`, details: { service: host, input: JSON.stringify(input).slice(0, 500) } }, host); if (!yes.ok) return `NOT DONE: ${yes.why}`; }
-      let out: unknown;
+      let out: unknown; const began = performance.now();
       try {
-        out = service ? c.ports.services ? await c.ports.services.call(service, input as Record<string, unknown>, c.signal) : null : await runSkill(skill!, input, c.ports.getJson, c.signal);
+        out = service ? c.ports.services ? await c.ports.services.call(service, input as Record<string, unknown>, c.signal) : null : await runSkill(skill!, input, c.ports.getJson, c.signal, c.skills.room("mission"));
         if (out === null || out === undefined) throw new Error("It gave no result.");
-        if (skill) c.skills.used(skill, true);
-      } catch (e) { if (skill && !c.signal.aborted) c.skills.used(skill, false); throw e; }
+        if (skill) c.skills.used(skill, true, { ms: Math.round(performance.now() - began) });
+      } catch (e) { if (skill && !c.signal.aborted) c.skills.used(skill, false, { ms: Math.round(performance.now() - began), error: e, input }); throw e; }
       if (host) c.sources.push({ title: host, url: `https://${hostOf(skill?.url) || host}` });
       const text = typeof out === "string" ? out : JSON.stringify(out, null, 2);
       const saved = a.path ? await put(c, cleanPath(a.path), text) : "OK: the skill ran.";

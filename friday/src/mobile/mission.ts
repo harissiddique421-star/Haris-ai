@@ -42,11 +42,11 @@ function hash(t: string) { let a = 0x811c9dc5, b = 5381; for (let i = 0; i < t.l
 
 export class PhoneStorage implements MissionStorage {
   constructor(private readonly box: Box) {}
-  async load() { try { const v = JSON.parse(this.box.getItem(KEY) || '{}'); return { missions: Array.isArray(v.missions) ? v.missions : [], dna: Array.isArray(v.dna) ? v.dna : [], skills: Array.isArray(v.skills) ? v.skills : [] }; } catch { return { missions: [], dna: [], skills: [] }; } }
-  save(missions: any[], dna: any[], skills: any[] = []) {
+  async load() { try { const v = JSON.parse(this.box.getItem(KEY) || '{}'); return { missions: Array.isArray(v.missions) ? v.missions : [], dna: Array.isArray(v.dna) ? v.dna : [], skills: Array.isArray(v.skills) ? v.skills : [], echo: v.echo }; } catch { return { missions: [], dna: [], skills: [], echo: undefined }; } }
+  save(missions: any[], dna: any[], skills: any[] = [], echo?: any) {
     for (const old of missions.slice(KEEP)) if (MISSION_ENDED.has(old.state)) this.box.removeItem(FILES + old.id);
     const kept = missions.filter((m, i) => i < KEEP || !MISSION_ENDED.has(m.state)).map(m => ({ ...m, log: m.log.slice(-60) }));
-    try { this.box.setItem(KEY, JSON.stringify({ missions: kept, dna: dna.slice(0, 40), skills: skills.slice(0, 40) })); } catch { /* the mission goes on; only its history is not kept */ }
+    try { this.box.setItem(KEY, JSON.stringify({ missions: kept, dna: dna.slice(0, 40), skills: skills.slice(0, 60), ...(echo ? { echo: { ...echo, jobs: echo.jobs.slice(0, 12), log: echo.log.slice(0, 40) } } : {}) })); } catch { /* the mission goes on; only its history is not kept */ }
   }
 }
 
@@ -75,7 +75,7 @@ export class PhoneMissions {
       }),
       workspace: async m => new PhoneWorkspace(box, FILES + m.id),
     };
-    this.control = new MissionControl(ports, new PhoneStorage(box), this.root, { concurrency: 2, maxTasks: 5, modelCalls: 45, turnsPerTask: 6, builds: 2 });
+    this.control = new MissionControl(ports, new PhoneStorage(box), this.root, { concurrency: 2, maxTasks: 5, modelCalls: 45, turnsPerTask: 6, builds: 2 }, 'phone');
     this.control.subscribe(() => changed());
   }
   /** An answer of Android to `missionCall`. */
@@ -127,7 +127,9 @@ export function setupMissions(bridge: MissionBridge | undefined, notice: (text: 
   const $ = <T extends HTMLElement>(id: string) => page.querySelector<T>(`#${id}`)!;
   const mine = new PhoneMissions(bridge ?? {}, box, () => render()), told = new Set<string>(); let shown = '', ready = false; const startedHere = new Set<string>(), open = new Set<string>(), pcBusy = new Set<string>();
   const loaded = mine.control.initialize().then(() => { ready = true; render(); });
-  const pc = (): { paired: boolean; online: boolean; missions: PhoneMission[] } => { try { const s = JSON.parse(bridge?.pcState?.() || '{}'); return { paired: !!s.paired, online: !!s.online, missions: s.missions || [] }; } catch { return { paired: false, online: false, missions: [] }; } };
+  /** A question of ECHO on the PC can be answered by voice like one of a mission. */
+  const echoAsks = (asks: any): VoiceView[] => Array.isArray(asks) && asks.length ? [{ id: 'echo', where: 'pc', objective: 'ECHO: a new skill', state: 'WAITING_APPROVAL', progress: 0, report: '', canContinue: false, asks }] : [];
+  const pc = (): { paired: boolean; online: boolean; missions: PhoneMission[]; echo: VoiceView[] } => { try { const s = JSON.parse(bridge?.pcState?.() || '{}'); return { paired: !!s.paired, online: !!s.online, missions: s.missions || [], echo: echoAsks(s.echo?.asks) }; } catch { return { paired: false, online: false, missions: [], echo: [] }; } };
   const add = (to: HTMLElement, tag: string, text: string, cls = '') => { const e = document.createElement(tag); e.textContent = text; if (cls) e.className = cls; to.append(e); return e; };
   const button = (to: HTMLElement, text: string, go: () => void, cls = '') => { const b = add(to, 'button', text, cls) as HTMLButtonElement; b.type = 'button'; b.style.marginTop = '0'; b.onclick = () => { b.disabled = true; try { go(); } catch (e) { notice(e instanceof Error ? e.message : String(e)); } shown = ''; render(); }; };
   function render() {
@@ -164,7 +166,7 @@ export function setupMissions(bridge: MissionBridge | undefined, notice: (text: 
   async function voice(args: any) {
     await loaded; const first = (args?.mission_command || 'start') === 'start' && String(args?.mission_goal || '').trim().length >= 4;
     if (first && lastStart.run && Date.now() - lastStart.at < 20_000) return lastStart.run;
-    const list: VoiceView[] = [...mine.control.list().slice(0, KEEP).map(m => ({ id: m.id, where: 'phone' as const, objective: m.objective, state: m.state, progress: m.progress, report: m.report, canContinue: m.canContinue, asks: mine.asks.filter(a => a.mission === m.id) })), ...pc().missions.map(m => ({ ...m, where: 'pc' as const }))];
+    const list: VoiceView[] = [...mine.control.list().slice(0, KEEP).map(m => ({ id: m.id, where: 'phone' as const, objective: m.objective, state: m.state, progress: m.progress, report: m.report, canContinue: m.canContinue, asks: mine.asks.filter(a => a.mission === m.id) })), ...pc().missions.map(m => ({ ...m, where: 'pc' as const })), ...pc().echo];
     const run = missionByVoice(args, list, {
       start: async (goal, where) => { if (where === 'pc') { if (!pc().paired || !bridge?.pcAsk?.(`start a mission: ${goal.slice(0, 950)}`)) throw new Error('No PC is connected. It can run on this phone instead.'); } else await start(goal); call.show?.(); },
       does: (v, command, ask) => {
@@ -181,5 +183,5 @@ export function setupMissions(bridge: MissionBridge | undefined, notice: (text: 
   const go = (send: (goal: string) => void | Promise<unknown>) => async () => { const t = $<HTMLTextAreaElement>('mission-goal'), goal = t.value.trim(); if (!goal) { $('mission-note').textContent = 'Write what they should make first.'; return; } try { await send(goal); t.value = ''; } catch (e) { $('mission-note').textContent = e instanceof Error ? e.message : String(e); } };
   $('mission-here').onclick = go(async goal => { await start(goal); $('mission-note').textContent = 'The mission started. Keep Friday open while it runs.'; });
   $('mission-pc').onclick = go(goal => { if (!bridge?.pcAsk?.(`start a mission: ${goal.slice(0, 950)}`)) throw new Error('The PC is not connected.'); $('mission-note').textContent = 'Sent to the PC. It shows here in a few seconds.'; });
-  return { render, event: (e: any) => mine.event(e), start, voice, startedByVoice, missions: mine };
+  return { loaded, render, event: (e: any) => mine.event(e), start, voice, startedByVoice, missions: mine };
 }

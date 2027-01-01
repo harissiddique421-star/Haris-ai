@@ -27,9 +27,12 @@ function load(): Promise<QuickJSWASMModule> {
   })());
 }
 
+/** What one run really used. */
+export interface RoomUse { ms?: number; kb?: number }
+
 /** Runs `run(input, data)` of the code. Input and result are plain JSON. */
-export async function runIsolated(code: string, input: unknown, data?: unknown, limits: Partial<SandboxLimits> = {}): Promise<unknown> {
-  const l = { ...SANDBOX_LIMITS, ...limits }, quick = await load();
+export async function runIsolated(code: string, input: unknown, data?: unknown, limits: Partial<SandboxLimits> = {}, use: RoomUse = {}): Promise<unknown> {
+  const l = { ...SANDBOX_LIMITS, ...limits }, quick = await load(), began = performance.now();
   const runtime = quick.newRuntime();
   runtime.setMaxStackSize(512 * 1024);
   const until = Date.now() + l.ms; let late = false;
@@ -54,6 +57,8 @@ return JSON.stringify(out);})()`, "skill.js");
     if (text.length > l.outputChars) throw new Error("The result is too large.");
     return JSON.parse(text);
   } finally {
+    use.ms = Math.round((performance.now() - began) * 10) / 10;
+    if (!broken) try { const h = runtime.computeMemoryUsage(), m = vm.dump(h) as { memory_used_size?: number }; h.dispose(); if (m.memory_used_size) use.kb = Math.round(m.memory_used_size / 1024); } catch { /* only a number for the control center */ }
     // An engine that ran out of time or memory is thrown away whole instead of being tidied up.
     if (broken) engine = null; else { vm.dispose(); runtime.dispose(); }
   }

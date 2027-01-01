@@ -90,7 +90,7 @@ export type MobileAction =
   | { action: 'screen_share'; on?: boolean }
   | { action: 'trade'; trade_command?: 'analyze' | 'backtest' | 'chart' | 'draw' | 'hide' | 'risk'; symbol?: string; timeframe?: string; capital?: number; risk_percent?: number }
   | { action: 'ask_pc'; pc_request: string }
-  | { action: 'start_mission'; mission_goal?: string; mission_command?: string; mission_on?: string }
+  | { action: 'start_mission'; mission_goal?: string; mission_command?: string; mission_on?: string; mission_skill?: string; mission_input?: string }
   | { action: 'send_to_pc'; title?: string }
   | { action: 'survey'; survey_command?: 'status' | 'report' }
   | { action: 'visual_memory'; mode?: 'save' | 'search' | 'list' | 'delete'; query?: string; category?: string; memory_id?: string; approved?: boolean };
@@ -123,7 +123,9 @@ export const MOBILE_TOOL = {
     steps: { type: 'ARRAY', items: { type: 'STRING' }, description: 'For save_routine: up to 10 short plain commands, in order. For task start: 2 to 12 short steps, in order.' },
     trade_command: { type: 'STRING', enum: ['analyze', 'backtest', 'chart', 'draw', 'hide', 'risk'], description: 'For trade.' },
     mission_goal: { type: 'STRING', description: 'For start_mission: everything the user said about the wanted result, in full.' },
-    mission_command: { type: 'STRING', enum: ['start', 'status', 'approve', 'refuse', 'stop', 'continue', 'save'], description: 'For start_mission. Default start. approve or refuse only after the user clearly answered the question of a mission; save saves the finished result on the phone and opens it.' },
+    mission_command: { type: 'STRING', enum: ['start', 'status', 'approve', 'refuse', 'stop', 'continue', 'save', 'learn', 'skills', 'use_skill'], description: 'For start_mission. Default start. learn makes and tests a small new skill from mission_goal (an exact calculation, a check or a change of data), skills lists the ones that are here, use_skill runs one. approve or refuse only after the user clearly answered the question of a mission; save saves the finished result on the phone and opens it.' },
+    mission_skill: { type: 'STRING', description: 'For use_skill: the id of the skill, from skills.' },
+    mission_input: { type: 'STRING', description: 'For use_skill: its input as JSON text that fits the input schema from skills.' },
     mission_on: { type: 'STRING', enum: ['phone', 'pc'], description: 'For start_mission: where. Omit for this phone; pc only when the user says PC, computer or laptop.' },
     pc_request: { type: 'STRING', description: 'For ask_pc: what FRIDAY on the PC should do, as the user said it.' },
     survey_command: { type: 'STRING', enum: ['status', 'report'], description: 'For survey. Default status.' },

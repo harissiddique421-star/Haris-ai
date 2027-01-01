@@ -531,6 +531,8 @@ async function startServer() {
     next();
   });
   
+  // A file with many skills is bigger than any other request.
+  app.use('/api/echo/import', express.json({ limit: '3mb' }));
   app.use(express.json());
 
   // -------------------------------------------------------------------------

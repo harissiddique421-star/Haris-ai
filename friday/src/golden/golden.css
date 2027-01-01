@@ -182,3 +182,10 @@
 .gold details { margin-top: 10px; } .gold details summary { cursor: pointer; min-height: 40px; display: flex; align-items: center; color: #ffcf8a; }
 .gold .line small { display: block; }
 .gold .line + h3, .gold .soft + h3 { margin-top: 18px; }
+
+/* Echo: skills, each with its own facts */
+.gold .echo-item { padding: 4px 0 10px; } .gold .echo-item > .line { border-bottom: 0; } .gold .echo-item { border-bottom: 1px solid #6b3f10; }
+.gold .echo-more { padding-left: 14px; border-left: 2px solid #8a5318; } .gold .echo-note { min-height: 1.5em; }
+.gold .echo-code { margin: 0 0 10px; padding: 12px; max-height: 260px; overflow: auto; background: #1a0d03; border-radius: 8px; color: #ffe2ae; font-size: 13px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+.gold .echo-auto { margin-top: 14px; cursor: pointer; border-bottom: 0; }
+.gold .echo-more { margin-top: 12px; } .gold .echo summary::before { content: '+'; width: 1.2em; } .gold .echo details[open] > summary::before { content: '\2212'; }
