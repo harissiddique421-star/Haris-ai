@@ -28,40 +28,47 @@ const MODE_MARK = '<svg viewBox="0 0 100 100" class="mode-mark" aria-hidden="tru
 const stat = (id: string, label: string, icon: string) => `<div class="stat" id="stat-${id}">${icon}<span>${label}</span><b>—</b><i><u></u></i></div>`;
 const tool = (id: string, label: string, icon: string) => `<button data-quick="${id}">${icon}<span>${label}</span><em>→</em></button>`;
 
+const quick = (id: string, label: string, icon: string, extra = '') => `<button data-quick="${id}" class="hud q-${id}"${extra}>${icon}<span>${label}</span></button>`;
+
 export function topbarHtml(gear: string) {
   return `<header class="topbar"><div class="brand hud">${CREST}<div>HARIS AI<small>Advanced AI Assistant</small></div></div>${EMBLEM}
     <div class="online hud"><i class="dot"></i><div>FRIDAY<small id="status-line">Online</small></div><span id="connection-pill" hidden>Ready</span></div>
     <button id="settings" class="hud gear" aria-label="Open settings">${gear}</button></header>`;
 }
-export function homeHtml(i: Record<string, string>, stageUrl: string) {
-  const quick = (id: string, label: string, icon: string, extra = '') => `<button data-quick="${id}" class="hud q-${id}"${extra}>${icon}<span>${label}</span></button>`;
+export function homeHtml(stageUrl: string) {
   const wave = Array.from({ length: 41 }, (_, n) => { const d = Math.abs(Math.abs(n - 20) - 11); return `<i style="--h:${(Math.max(0.08, 1 - d / 5) * (0.55 + ((n * 7) % 10) / 22)).toFixed(2)};--d:${((n * 7) % 11) / 10}s"></i>`; }).join('');
-  return `<section id="home-view" class="view active" aria-label="Home">
+  return `<section id="home-view" class="view active" aria-label="Home"><canvas id="neuron-canvas" aria-hidden="true"></canvas>
     <section class="portrait stage" id="stage" aria-label="FRIDAY">
       <img class="stage-bg" src="${stageUrl}" alt="">
       <button id="orb-tap" class="orb-tap" aria-label="Show Haris AI"><canvas id="orb-canvas"></canvas></button>
       <div id="avatar"></div><div class="avatar-status" id="avatar-status" role="status"></div>
       <div class="gestures" hidden><button id="wave">Wave</button><button id="sit">Sit</button><button id="stand">Stand</button><button id="happy">Smile</button><button id="view">Portrait</button><button id="show-orb">Orb</button></div>
-      <button class="hud side left p-system" id="system-card" aria-label="Phone status"><h2>J.A.R.V.I.S. SYSTEM</h2>${stat('cpu', 'CPU', hudIcon.cpu)}${stat('ram', 'RAM', hudIcon.ram)}${stat('battery', 'BATTERY', hudIcon.battery)}${stat('temp', 'TEMP', hudIcon.temp)}</button>
-      <button class="hud side right p-weather" id="weather-card" aria-label="Weather. Tap to change the city"><h2>WEATHER</h2><div id="weather-icon"></div><b id="weather-temp">—</b><span id="weather-city"></span><small id="weather-text">Loading…</small></button>
-      <button class="hud side left p-log" id="log-card" aria-label="Status. Opens the Command Center"><h2>ACTIVITY LOG</h2><ul id="log-list"></ul></button>
-      <button class="hud side right p-mode" id="mode-card" aria-label="AI mode. Opens the autonomy setting"><h2>AI MODE</h2><small id="mode-name"></small>${MODE_MARK}<span id="mode-level"></span></button>
       <button id="driving-pill" class="pill driving" hidden aria-label="Driving mode is on. Tap to turn it off.">Driving</button>
       <button class="hud listen-panel" id="listen-panel" aria-label="Talk to FRIDAY"><span id="presence">Here with you</span><div class="panel-wave" aria-hidden="true">${wave}</div><small id="wake-hint"></small></button>
       <video id="camera-preview" class="camera-preview" playsinline muted hidden title="Tap to switch camera"></video>
     </section>
-    <section class="hud quick" aria-label="Quick actions"><h2>QUICK ACTIONS</h2><div class="quick-grid">
-      ${quick('whatsapp', 'WhatsApp', i.whatsapp)}${quick('youtube', 'YouTube', i.youtube)}${quick('calls', 'Calls', i.calls)}${quick('camera', 'Camera', hudIcon.camera)}${quick('torch', 'Torch', i.torch, ' aria-pressed="false"')}
-      ${quick('share', 'Screen Share', hudIcon.share)}${quick('volume', 'Volume', i.volume)}${quick('trading', 'Trading', hudIcon.trading)}${quick('settings', 'Settings', GEAR)}${quick('more', 'More Tools', i.more)}
+  </section>`;
+}
+/** Everything that is not needed at first sight. It opens with More Tools, so the home screen stays calm. */
+export function extrasHtml(i: Record<string, string>) {
+  return `<div id="home-extras" class="extras"><section class="quick" aria-label="More actions"><div class="quick-grid">
+      ${quick('whatsapp', 'WhatsApp', i.whatsapp)}${quick('youtube', 'YouTube', i.youtube)}${quick('calls', 'Calls', i.calls)}${quick('camera', 'Camera', hudIcon.camera)}
+      ${quick('torch', 'Torch', i.torch, ' aria-pressed="false"')}${quick('share', 'Screen Share', hudIcon.share)}${quick('volume', 'Volume', i.volume)}${quick('trading', 'Trading', hudIcon.trading)}
     </div></section>
+    <div class="cards">
+      <button class="hud side left p-system" id="system-card" aria-label="Phone status"><h2>J.A.R.V.I.S. SYSTEM</h2>${stat('cpu', 'CPU', hudIcon.cpu)}${stat('ram', 'RAM', hudIcon.ram)}${stat('battery', 'BATTERY', hudIcon.battery)}${stat('temp', 'TEMP', hudIcon.temp)}</button>
+      <button class="hud side right p-weather" id="weather-card" aria-label="Weather. Tap to change the city"><h2>WEATHER</h2><div id="weather-icon"></div><b id="weather-temp">—</b><span id="weather-city"></span><small id="weather-text">Loading…</small></button>
+      <button class="hud side left p-log" id="log-card" aria-label="Status. Opens the Command Center"><h2>ACTIVITY LOG</h2><ul id="log-list"></ul></button>
+      <button class="hud side right p-mode" id="mode-card" aria-label="AI mode. Opens the autonomy setting"><h2>AI MODE</h2><small id="mode-name"></small>${MODE_MARK}<span id="mode-level"></span></button>
+    </div>
     <div class="lower">
       <section class="hud recent"><h2>${hudIcon.clock}<span>RECENT ACTIVITY</span><button id="recent-all">View All →</button></h2><ul id="recent-list"></ul></section>
       <section class="hud ai-tools"><h2>${hudIcon.cube}<span>AI TOOLS</span></h2>${tool('vision', 'AI Vision', hudIcon.vision)}${tool('automation', 'Automation', hudIcon.robot)}${tool('research', 'Research', hudIcon.book)}${tool('control', 'Phone Control', hudIcon.phone)}</section>
     </div>
-  </section>`;
+  </div>`;
 }
 export function navHtml(i: Record<string, string>) {
-  return `<nav class="bottom-nav" aria-label="Main"><button id="nav-chat" class="nav-item hud">${i.chat}<span>Chat</span></button><button id="voice" class="ai-button" aria-label="Talk to FRIDAY" aria-pressed="false">${i.mic}<span class="sr">AI</span></button><button id="nav-more" class="nav-item hud">${i.more}<span>Commands</span></button>
+  return `<nav class="bottom-nav" aria-label="Main"><button id="nav-chat" class="nav-item hud">${i.chat}<span>Chat</span></button><button id="voice" class="ai-button" aria-label="Talk to FRIDAY" aria-pressed="false">${i.mic}<span class="sr">AI</span></button><button id="nav-more" class="nav-item hud">${i.more}<span>More Tools</span></button>
     <div class="nav-foot"><p><b>FRIDAY</b>Your Personal AI Companion</p><p><em id="hello-name">Always Here For You</em></p></div></nav>`;
 }
 

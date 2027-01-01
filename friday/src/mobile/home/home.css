@@ -28,8 +28,11 @@ button.hud:active{transform:scale(.97)}
 .gear{width:calc(86*var(--u));display:grid;place-items:center;color:#a9dcff}
 .gear svg{width:calc(48*var(--u));height:calc(48*var(--u))}
 
+#neuron-canvas{position:absolute;left:0;top:0;width:100%;height:calc(100% + 200*var(--u));z-index:1;pointer-events:none}
 /* stage: positions are the design's own, counted from its line 165 */
-.stage{height:calc(715*var(--u));overflow:visible;isolation:isolate}
+/* One calm screen: the globe is large and fills what the phone has. Inside the stage --u is bigger, so everything grows together. */
+#home-view.active{display:flex;flex-direction:column;justify-content:space-evenly;position:relative;min-height:calc(100dvh - 380*var(--u) - env(safe-area-inset-bottom) - env(safe-area-inset-top));overflow-x:clip}
+.stage{--u:calc(min(160vw,896px,(100dvh - 215px)*1.316)/941);flex:none;width:calc(941*var(--u));margin-left:calc(50% - 470.5*var(--u));height:calc(715*var(--u));overflow:visible;isolation:isolate}
 .stage-bg{-webkit-mask-image:linear-gradient(transparent 20%,#000 45%,#000 92%,transparent);mask-image:linear-gradient(transparent 20%,#000 45%,#000 92%,transparent);position:absolute;left:0;top:0;width:100%;z-index:-2;pointer-events:none}
 .orb-tap{position:absolute;left:calc(264*var(--u));top:0;width:calc(450*var(--u));height:calc(474*var(--u));padding:0;border:0;background:none;border-radius:50%;z-index:-1}
 .orb-tap canvas{width:100%;height:100%;display:block}
@@ -75,7 +78,7 @@ button.hud:active{transform:scale(.97)}
 
 .quick{margin:calc(12*var(--u)) calc(20*var(--u)) 0;padding:calc(16*var(--u)) calc(24*var(--u)) calc(20*var(--u))}
 .quick h2{text-align:center;font-size:max(13px,calc(33*var(--u)));margin-bottom:calc(16*var(--u))}
-.quick .quick-grid{display:grid;grid-template-columns:repeat(5,1fr);gap:calc(16*var(--u)) calc(14*var(--u));padding:0}
+.quick .quick-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:calc(16*var(--u)) calc(14*var(--u));padding:0}
 .quick .quick-grid button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:calc(8*var(--u));min-height:max(48px,calc(108*var(--u)));padding:calc(12*var(--u)) 0;border:0;border-radius:0;background:none;box-shadow:none;font-size:max(9.5px,calc(23*var(--u)));white-space:nowrap}
 .quick .quick-grid svg{width:calc(56*var(--u));height:calc(56*var(--u));color:#6cc4ff;filter:drop-shadow(0 0 4px #1a8cff88)}
 .quick .q-whatsapp svg{color:#2be36c}.quick .q-youtube svg{color:#ff2436}.q-youtube svg rect{fill:#ff1a2c}.q-youtube svg .fill{fill:#fff}
@@ -108,10 +111,16 @@ button.hud:active{transform:scale(.97)}
 #messages{height:calc(100dvh - 250px - 228*var(--u))}
 .notice{bottom:calc(236*var(--u) + env(safe-area-inset-bottom))}
 
+/* More Tools: the cards that used to stand around the globe */
+.extras .quick{margin:0 0 14px;padding:0}.extras .cards{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.extras .side{position:relative;inset:auto;width:auto;height:auto;min-height:150px;transform:none;font-size:13px}
+.extras .side h2,.extras .lower h2{font-size:12px}.extras .p-log{justify-content:flex-start;gap:10px}.extras .p-log li{font-size:12px}
+.extras .p-weather small,.extras .p-mode small,.extras .p-mode span{font-size:12px}.extras .p-mode .mode-mark{flex:none;height:64px}
+.extras .lower{grid-template-columns:1fr;gap:14px;padding:14px 0 0}.extras .recent li,.extras .ai-tools button{min-height:44px;font-size:14px}.extras .recent time,.extras .lower h2 button{font-size:12px}
 /* tools and commands sheet */
 .sheet-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
 .sheet-grid button{min-height:64px;padding:8px 6px;font-size:13px}.sheet-grid small{display:block;margin-top:3px;font-size:11px;color:var(--muted)}
 .settings .menu.phrases button{padding:13px 18px;font-size:15px}
 dialog.city{width:min(88vw,360px);border:1px solid var(--line-strong);border-radius:16px;background:var(--panel-solid);color:var(--text);padding:6px 18px 18px}
 .city button{width:100%}.city small{display:block;margin-top:8px}
-@media (orientation:landscape) and (max-height:500px){.stage{height:calc(715*var(--u))}.ai-button{width:calc(196*var(--u));height:calc(196*var(--u));margin:0}}
+@media (orientation:landscape) and (max-height:500px){.stage{--u:calc(560px/941)}.ai-button{width:calc(196*var(--u));height:calc(196*var(--u));margin:0}}
