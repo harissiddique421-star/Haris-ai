@@ -100,6 +100,12 @@ public final class GeminiAccess {
 
   /** Mint a single-use Live-only credential. The durable key never enters WebView. */
   public String createLiveToken(String key, ConnectionObserver observer) throws Exception {
+    // A weak network often loses the first request. Google's own refusals (Failure) are final; a cut connection is tried once more.
+    try { return liveToken(key, observer); }
+    catch (IOException lost) { return liveToken(key, observer); }
+  }
+
+  private String liveToken(String key, ConnectionObserver observer) throws Exception {
     HttpsURLConnection connection = null;
     try {
       connection = connections.open(new URL("https://generativelanguage.googleapis.com/v1beta/auth_tokens"));

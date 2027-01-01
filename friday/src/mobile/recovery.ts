@@ -24,10 +24,10 @@ export interface RecoveryState {
   resuming: boolean;
 }
 
-export const MAX_FALLBACKS = 2;
+export const MAX_FALLBACKS = 3;
 export const MAX_RECONNECTS = 4;
 /** Wait before each automatic reconnect in a row: quick first, then backing off so a struggling network can settle. */
-const RECONNECT_DELAYS = [900, 2000, 4000, 8000];
+const RECONNECT_DELAYS = [400, 2000, 4000, 8000];
 export function reconnectDelay(reconnects: number): number { return RECONNECT_DELAYS[Math.max(0, Math.min(RECONNECT_DELAYS.length - 1, reconnects))]; }
 /** How long a dropped call waits for the network to come back before it ends. */
 export const ONLINE_WAIT_MS = 60_000;

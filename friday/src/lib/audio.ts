@@ -233,6 +233,23 @@ export class TurnTimer {
   }
 }
 
+/**
+ * How far ahead FRIDAY's voice is scheduled. Normally 0.15 s, so she starts at once. When her voice ran dry in the
+ * middle of a reply the network is slower than her speech: the next piece waits a little longer, so she pauses once
+ * instead of breaking into bits. Replies without a gap bring it back down.
+ */
+export class PlaybackLead {
+  static readonly MIN = 0.15; static readonly MAX = 1.2;
+  private lead = PlaybackLead.MIN; private inReply = false; private gap = false;
+  /** The queue is empty and a piece arrived: seconds to wait before playing it. */
+  start(): number {
+    if (this.inReply) { this.gap = true; this.lead = Math.min(PlaybackLead.MAX, Math.max(0.35, this.lead * 1.8)); }
+    this.inReply = true; return this.lead;
+  }
+  /** The reply ended (or stopped for a phone action or the user): silence from here is not a gap. */
+  end() { if (this.inReply && !this.gap) this.lead = Math.max(PlaybackLead.MIN, this.lead * 0.6); this.inReply = false; this.gap = false; }
+}
+
 export class MyraaAudioSession {
   private ws: AudioSocket | null = null;
   
@@ -254,6 +271,7 @@ export class MyraaAudioSession {
   
   // Buffering / Playback details
   private nextStartTime = 0;
+  private readonly lead = new PlaybackLead();
   private activeSources: AudioBufferSourceNode[] = [];
   private userSpeaking = false;
   private outputSpeechStartedAt = 0;
@@ -568,6 +586,7 @@ export class MyraaAudioSession {
           // Turn complete
           if (data.type === "turnComplete") {
             this.turn.complete(Date.now());
+            this.lead.end();
             // Once Friday completes speaking, change visual state back to listening
             setTimeout(() => {
               if (this.activeSources.length === 0 && this.currentState === "speaking") {
@@ -594,6 +613,7 @@ export class MyraaAudioSession {
           if (data.type === "toolCall") {
             const { callId, name, args } = data;
             this.turn.tool(Date.now());
+            this.lead.end();
             if (this.replyKind === "voice") this.replyKind = "action";
             this.onToolCall(name, args, (result) => {
               this.turn.toolDone(Date.now());
@@ -947,6 +967,7 @@ export class MyraaAudioSession {
     });
     this.activeSources = [];
     this.nextStartTime = 0;
+    this.lead.end();
     this.outputSpeechStartedAt = 0;
     if (this.turnWatchdog) { clearTimeout(this.turnWatchdog); this.turnWatchdog = null; }
     
@@ -1055,7 +1076,8 @@ export class MyraaAudioSession {
       if (this.nextStartTime < currentTime) {
         // Start fresh (a new reply, or the network was late): a small buffer ahead so the next chunks
         // arrive in time and her voice plays smoothly instead of breaking into pieces.
-        this.nextStartTime = currentTime + 0.15;
+        // On a slow network the head start grows with each gap inside one reply.
+        this.nextStartTime = currentTime + this.lead.start();
       }
 
       source.start(this.nextStartTime);

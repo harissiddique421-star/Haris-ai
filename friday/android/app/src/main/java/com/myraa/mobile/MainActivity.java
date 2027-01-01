@@ -115,6 +115,8 @@ public class MainActivity extends Activity {
     if (getIntent() != null && CompanionMode.OPEN.equals(getIntent().getAction())) pendingCheckin = true;
     // The old preview Live model now fails with a quota error on free keys: move saved settings to the current model once.
     if (!prefs.getBoolean("liveModelMigrated38", false)) { if (OLD_LIVE_MODEL.equals(prefs.getString("liveModel", OLD_LIVE_MODEL))) prefs.edit().putString("liveModel", DEFAULT_LIVE_MODEL).apply(); prefs.edit().putBoolean("liveModelMigrated38", true).apply(); }
+    // rc.79: the faster Live model, once. If the key may not use it, the call falls back to the next one and saves that.
+    if (!prefs.getBoolean("liveModelMigrated4", false)) { SharedPreferences.Editor e = prefs.edit().putBoolean("liveModelMigrated4", true); if (LiveModels.outdated(prefs.getString("liveModel", ""))) e.putString("liveModel", DEFAULT_LIVE_MODEL); e.apply(); }
     getWindow().setStatusBarColor(Color.rgb(16,19,23));
     getWindow().setNavigationBarColor(Color.rgb(16,19,23));
     try { personality = new String(readLimited(getAssets().open("personality.txt"), 16000), StandardCharsets.UTF_8); }

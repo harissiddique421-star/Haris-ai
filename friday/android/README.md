@@ -238,8 +238,8 @@ delays the call. With Android's "Remove animations" on, the orb stays a still pi
 ## Live model fallback (rc.69)
 
 When Google refuses a Live model (quota, or not available to the key), FRIDAY tries the next one and
-saves it: `gemini-3.8-live`, `gemini-2.5-flash-native-audio-preview-12-2025`, `gemini-live-1`
-(`LiveModels.java`), at most two switches per call. rc.66 and rc.67 had dropped the 2.5 model because
+saves it: `gemini-4-live` (default since rc.79), `gemini-3.8-live`, `gemini-2.5-flash-native-audio-preview-12-2025`,
+`gemini-live-1` (`LiveModels.java`), at most three switches per call. rc.66 and rc.67 had dropped the 2.5 model because
 Google first announced its shutdown for 17 November 2026; that date moved to 31 March 2027, and on free
 projects with a quota of 0 for 3.8 Live every call failed with code 1011. A model chosen in
 Settings > Live voice model is no longer reset when the app starts.
@@ -652,6 +652,17 @@ FRIDAY on the phone and FRIDAY on the owner's Windows PC work together on the ho
 - **Private:** the code carries a one-time secret, both sides agree on a key with ECDH, and every message is AES-256-GCM. The key is kept with the Android Keystore. No internet server is involved.
 
 Logic: `PcWire.java` (checked by `PcWireCheck`, and against the PC's own code by `tests/phoneWire.test.ts`); Android side: `PcLink.java`; screen: `src/mobile/pc.ts`; PC side: `link/`.
+
+## Faster answers and weak networks (rc.79)
+
+- **Model:** `gemini-4-live` in its fast default mode (no `thinkingLevel`). Saved 3.8 and 2.5 models move to it once; a typed model stays.
+- **Less upload:** microphone silence is no longer streamed. After a turn about 0.9 s of quiet goes out, then `audioStreamEnd`, and the stream pauses until the user talks. One short silent piece every 40 s keeps Google's 120 s idle limit away, also while muted.
+- **Weak link** (the browser's network hint, upload backlog, or more than 3.5 s without a sign of life after a turn): the next turns go at 8 kHz, half the data, and camera or screen pictures wait for speech.
+- **Frozen connection:** no upload progress for 7 s, or no answer 10 s after a real turn (at most once in 3 minutes), replaces the connection. The user's unanswered words (up to 20 s, memory only) are sent again on the new one.
+- **Playback:** after a gap inside a reply the next piece waits longer (0.35 to 1.2 s), and this goes back to 0.15 s.
+
+Logic: `src/mobile/link.ts`, `src/mobile/LiveTransport.ts`, checked by `tests/link.test.ts`. Measured on a simulated link, not yet on a real phone.
+
 
 ## Missions (rc.75)
 
