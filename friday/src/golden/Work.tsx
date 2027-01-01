@@ -6,6 +6,7 @@ import { drawChart } from '../mobile/trading/chart';
 import { price, resolveMarket, TIMEFRAMES, type Market, type Timeframe } from '../mobile/trading/market';
 import type { FileMove } from '../../link/phoneFiles';
 import type { MissionView } from '../../mission/types';
+import { needWords } from '../../mission/notes';
 import { busyMission, candles } from './useHub';
 
 export const isDesktop = () => !!(window as unknown as { myraa?: { isDesktop?: boolean } }).myraa?.isDesktop;
@@ -98,10 +99,10 @@ export function ChartWork({ market: words, onSay, onStep, onDone }: { market: st
       <p className="soft">{a.market.code === 'PAXGUSDT' ? 'This is the price of PAXG, a gold token, so your broker can show a slightly different price. ' : a.market.code === 'EURUSDT' ? 'This is Binance EUR/USDT, so your broker can show a slightly different price. ' : ''}Old results do not promise profit. You decide.</p></>}</>;
 }
 
-const MISSION: Record<MissionView['state'], string> = { CREATED: 'Waiting to start', ANALYZING: 'Looking at the job', PLANNING: 'Making a plan', WAITING_APPROVAL: 'Needs your yes', RUNNING: 'Agents are working', VERIFYING: 'Checking the result', RECOVERING: 'Repairing', COMPLETED: 'Finished and checked', FAILED: 'Not finished', CANCELLED: 'Stopped' };
-const WHO = { research: 'Research', planning: 'Planning', coding: 'Coding', testing: 'Testing', security: 'Security', recovery: 'Recovery' } as const;
+const MISSION: Record<MissionView['state'], string> = { CREATED: 'Waiting to start', ANALYZING: 'Looking at the job', PLANNING: 'Making a plan', DISCOVERING_CAPABILITIES: 'Finding the right tools', BUILDING_CAPABILITY: 'Making a new skill', WAITING_APPROVAL: 'Needs your yes', RUNNING: 'Agents are working', VERIFYING: 'Checking the result', RECOVERING: 'Repairing', COMPLETED: 'Finished and checked', FAILED: 'Not finished', CANCELLED: 'Stopped' };
+const WHO = { research: 'Research', planning: 'Planning', coding: 'Coding', testing: 'Testing', security: 'Security', recovery: 'Recovery', discovery: 'Tool discovery', builder: 'Capability builder', execution: 'Execution', verification: 'Verification', delivery: 'Delivery' } as const;
 const PART = { pending: 'Waiting', running: 'Working', done: 'Done', failed: 'Failed', skipped: 'Skipped', cancelled: 'Stopped' } as const, MARK = { pass: 'Passed', fail: 'Problem', warn: 'Have a look', not_checked: 'Not checked' } as const;
-export function MissionWork({ mission: m, onAct, onOpen }: { mission: MissionView; onAct(action: 'cancel' | 'continue'): void; onOpen(file: string): void }) {
+export function MissionWork({ mission: m, phone, onAct, onOpen }: { mission: MissionView; phone: boolean; onAct(action: 'cancel' | 'continue' | 'deliver'): void; onOpen(file: string): void }) {
   const busy = busyMission(m), page = m.files.find(f => /(^|\/)index\.html?$/i.test(f)) ?? m.files.find(f => /\.(html?|md|txt)$/i.test(f)), now = m.log[m.log.length - 1];
   const odd = m.checks.filter(c => c.status !== 'pass'), good = m.checks.length - odd.length;
   return <><div className="line"><span>{MISSION[m.state]}</span><b>{m.progress}%</b></div><div className="meter wide" role="progressbar" aria-valuenow={m.progress} aria-label="Mission progress"><i style={{ width: `${m.progress}%` }} /></div>
@@ -110,7 +111,15 @@ export function MissionWork({ mission: m, onAct, onOpen }: { mission: MissionVie
     {m.tasks.map(t => <div className="line" key={t.id}><span className={`tick ${t.state === 'done' ? 'full' : t.state === 'running' ? 'half' : ''}`} /><span>{t.title}<small className="soft"> {WHO[t.agent]}{t.attempts > 1 ? `, try ${t.attempts}` : ''}</small></span><b>{PART[t.state]}</b></div>)}
     {m.checks.length > 0 && <p className="soft">{good} {good === 1 ? 'check' : 'checks'} passed{odd.length ? `, ${odd.length} to look at` : ''}</p>}
     {odd.slice(0, 8).map((c, i) => <div className="line" key={i}><span>{c.target}: {c.detail}</span><b>{MARK[c.status]}</b></div>)}
-    <div className="row">{!busy && page && <button type="button" className="btn main" onClick={() => onOpen(page)}>Open the result</button>}{m.files.length > 0 && <button type="button" className="btn" onClick={() => onOpen('')}>Show in folder</button>}{busy && <button type="button" className="btn" onClick={() => onAct('cancel')}>Stop the mission</button>}{m.canContinue && <button type="button" className="btn main" onClick={() => onAct('continue')}>Continue</button>}</div></>;
+    {m.needs.length > 0 && <><h3>What it needed</h3>{m.needs.map(n => <div className="line" key={n.id}><span>{n.what}{n.state === 'missing' && <small className="soft"> {n.limitation}{n.alternative ? ` Instead: ${n.alternative}` : ''}</small>}</span><b>{needWords(n)}</b></div>)}</>}
+    {m.deliverables.length > 0 && <><h3>Results</h3>{m.deliverables.slice(0, 12).map(d => <div className="line" key={d.path}><span>{d.path}</span><b>{mb(d.size)}</b></div>)}</>}
+    {(m.agents.length > 0 || m.recoveries.length > 0 || m.approvals.length > 0) && <details><summary>How it was done</summary>
+      {m.agents.map(a => <div className="line" key={a.id}><span>{WHO[a.id]} agent</span><b>{a.calls} {a.calls === 1 ? 'call' : 'calls'}{a.failures ? `, ${a.failures} failed` : ''}</b></div>)}
+      {m.tools.map(t => <div className="line" key={t.name}><span>Tool: {t.name.replace(/_/g, ' ')}</span><b>{t.uses} {t.uses === 1 ? 'time' : 'times'}{t.failures ? `, ${t.failures} failed` : ''}</b></div>)}
+      {m.approvals.map((a, i) => <div className="line" key={i}><span>{a.what}</span><b>{a.approved ? 'You said yes' : 'You said no'}</b></div>)}
+      {m.recoveries.map((r, i) => <div className="line" key={i}><span>{r.task}: {r.cause}<small className="soft"> {r.action}</small></span><b>{r.worked === undefined ? 'Trying' : r.worked ? 'Worked' : 'Did not help'}</b></div>)}
+    </details>}
+    <div className="row">{!busy && page && <button type="button" className="btn main" onClick={() => onOpen(page)}>Open the result</button>}{m.files.length > 0 && <button type="button" className="btn" onClick={() => onOpen('')}>Show in folder</button>}{phone && m.state === 'COMPLETED' && m.deliverables.length > 0 && <button type="button" className="btn" onClick={() => onAct('deliver')}>Send to my phone</button>}{busy && <button type="button" className="btn" onClick={() => onAct('cancel')}>Stop the mission</button>}{m.canContinue && <button type="button" className="btn main" onClick={() => onAct('continue')}>Continue</button>}</div></>;
 }
 
 export const BUSY_TASK = (t?: TaskView) => !!t && !TERMINAL_TASK_STATES.has(t.state);

@@ -569,6 +569,14 @@ async function startServer() {
     onEmergencyStop: () => {
       toolExecutor.cancelAll();
     },
+    // Missions reuse the API hub and the taught workflows. Only read-only adapters that passed verification are offered.
+    missionServices: {
+      list: () => apiHub.adapters.list().filter((a) => a.verified && a.method === "GET" && (!a.credentialEnv || process.env[a.credentialEnv]))
+        .map((a) => ({ id: a.id, name: a.id, does: `${a.capability}. Input: ${a.parameters.map((p) => `${p.name}${p.required ? "" : " (optional)"}`).join(", ") || "none"}. Gives: ${Object.keys(a.output).join(", ")}` })),
+      call: async (id, input, signal) => (await apiHub.callAdapter(id, input, signal)).data,
+      find: (text) => apiHub.registry.search(text, { limit: 4 }).map(({ provider: p }) => ({ name: p.name, does: p.description, needs: /^no/i.test(p.auth) ? "no key" : `a key or account (${p.auth})`, url: p.documentationUrl })),
+    },
+    missionWorkflows: () => cognition.skills.list().filter((s) => s.verified).map((s) => ({ name: s.name, does: s.description, steps: s.steps.map((x) => x.action) })),
     sendToShell: (message) => {
       if (typeof process.send === "function" && process.connected) {
         try {

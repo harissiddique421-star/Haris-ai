@@ -30,6 +30,8 @@ with Share > Send to my PC. The installer comes from the "Build Friday for Windo
 result in `Documents/FRIDAY Missions`. They ask before they delete, run or install anything. The phone can start, follow and stop them,
 and makes small ones itself. See [Zero Gravity](docs/ZERO_GRAVITY.md). Code: `mission/`.
 
+**Project Godmode** extends missions: FRIDAY checks what a job needs, uses what is there, makes and tests small skills for what is missing, and hands over results with proof. See [docs/GODMODE.md](docs/GODMODE.md).
+
 ## Workspace contract
 
 The repository is intentionally split into two top-level areas:

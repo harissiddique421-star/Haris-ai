@@ -92,3 +92,15 @@ test("a yes to a mission's question is refused until the user has spoken after i
   o.phonePrompted(); assert.equal((await o.dispatch("mobile_action", yes)).status, "needs_user"); assert.equal(ran, 0);
   await new Promise(r => setTimeout(r, 5)); o.userSpoke(); assert.equal((await o.dispatch("mobile_action", yes)).status, "done");
 });
+
+test("the phone makes a skill in the same isolated room, keeps it, and uses it again after a restart", async () => {
+  const skill = { name: "Number total", does: "Adds numbers.", input: '{"type":"object"}', output: '{"type":"object"}', code: "function run(i){return {total:i.numbers.reduce((a,b)=>a+b,0)}}", tests: [{ name: "a", input: '{"numbers":[1,2]}', expect: '{"total":3}' }, { name: "b", input: '{"numbers":[]}', expect: '{"total":0}' }] };
+  const answer = (b: any) => isPlan(b) ? { summary: "Sum", tasks: [{ ...plan.tasks[0], writes: ["sum.json"] }], needs: [{ id: "a", what: "Exact total", use: b.prompt.includes("skill:number-total") ? "skill:number-total" : "" }] }
+    : b.schema?.properties?.decisions ? { decisions: [{ id: "need-1", action: "build", build: "Add numbers" }] } : b.schema?.properties?.code ? skill : isReview(b) ? good : say([{ tool: "use_skill", skill: "number-total", input: '{"numbers":[2,5]}', path: "sum.json" }]);
+  const p = phone(answer); await p.missions.control.initialize();
+  const m = await p.missions.control.ended(p.missions.control.start("Add up my prices").id); assert.equal(m.state, "COMPLETED", m.failure);
+  assert.deepEqual(JSON.parse(JSON.parse(p.box.getItem(`friday.mission.files.${m.id}`)!)["sum.json"]), { total: 7 });
+  const q = phone(answer, p.box); await q.missions.control.initialize(); assert.equal(q.missions.control.skillList().length, 1);
+  const n = await q.missions.control.ended(q.missions.control.start("Add up my costs").id); assert.equal(n.state, "COMPLETED", n.failure); assert.ok(!q.calls.some(c => c.schema?.properties?.code));
+  const csp = fs.readFileSync(new URL("../android/app/src/main/java/com/myraa/mobile/BundledAssets.java", import.meta.url), "utf8"); assert.match(csp, /'wasm-unsafe-eval'/); assert.doesNotMatch(csp, /'unsafe-eval'/);
+});

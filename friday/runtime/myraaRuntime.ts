@@ -29,6 +29,7 @@ import { MissionControl } from "../mission/control";
 import { MissionDesk } from "../mission/node/desk";
 import { nodePorts } from "../mission/node/ports";
 import { MissionFiles } from "../mission/node/store";
+import type { MissionPorts } from "../mission/types";
 import { ModelRegistry } from "../models/registry";
 import { ModelRouter } from "../models/router";
 import { ModelError } from "../models/types";
@@ -68,6 +69,9 @@ export interface RuntimeOptions {
   /** Ask the Electron main process to do something (notification, companion). */
   sendToShell?: (message: Record<string, unknown>) => void;
   legacySettings?: Record<string, unknown>;
+  /** What missions may also use: connected public services and the workflows the person taught. */
+  missionServices?: MissionPorts["services"];
+  missionWorkflows?: MissionPorts["workflows"];
 }
 
 const MEETING_PROCESS = /^(zoom|teams|ms-teams|webex|skype|slack)\b/i;
@@ -163,6 +167,7 @@ export class MyraaRuntime {
     });
     this.missions = new MissionDesk(new MissionControl(nodePorts({
       router: this.router, permissions: this.permissions, confirmations: this.confirmations, audit: this.audit, manager: this.manager, tasks: this.tasks, callAgent: options.callAgent, dataDir,
+      services: options.missionServices, workflows: options.missionWorkflows,
     }), new MissionFiles(dataDir), rootScope), this.confirmations);
     this.utilities = new UtilityScheduler(dataDir, (event) => this.onUtilityFired(event));
     this.poses = new PoseStore(dataDir);
@@ -603,12 +608,16 @@ export class MyraaRuntime {
     app.get("/api/missions", wrap(() => this.missions.control.list()));
     app.post("/api/missions", wrap((req) => this.missions.start(String(req.body?.objective || ""), "text")));
     app.get("/api/missions/agents", wrap(() => Object.values(AGENTS).map(({ id, name, does, limits, tools }) => ({ id, name, does, limits, tools }))));
+    app.get("/api/missions/abilities", wrap(() => this.missions.control.abilities()));
+    app.get("/api/missions/skills", wrap(() => this.missions.control.skillList()));
+    app.post("/api/missions/skills/remove", wrap((req) => ({ ok: this.missions.control.removeSkill(String(req.body?.id || "")) })));
     app.get("/api/missions/:id", wrap((req) => this.missions.control.get(String(req.params.id))));
     app.post("/api/missions/:id/:action", wrap((req) => {
       const id = String(req.params.id);
       switch (req.params.action) {
         case "cancel": return { ok: this.missions.control.cancel(id) };
         case "continue": return this.missions.control.continue(id);
+        case "deliver": return this.missions.deliver(id);
         case "open": return this.missions.open(id, String(req.body?.file || ""));
         default: throw new Error("Unknown mission action.");
       }
