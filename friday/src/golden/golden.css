@@ -174,3 +174,6 @@
 .gold .tab .x { flex: none; text-overflow: clip; }
 @media (min-width: 1101px) { .gold .stage .core { width: min(100%, calc(100vh - 150px)); justify-self: center; } }
 @media (max-width: 1100px) { .gold .win { height: auto; } .gold .win.web { min-height: 70vh; } .gold .helper .core { display: none; } }
+
+.gold .hidden-file { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.gold label.btn { cursor: pointer; } .gold label.btn:focus-within { outline: 2px solid #ffe2ae; outline-offset: 2px; }

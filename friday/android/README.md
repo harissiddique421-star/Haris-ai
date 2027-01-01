@@ -639,13 +639,14 @@ FRIDAY can watch the owner's online survey and write its report.
 
 Logic: `SurveyData.java` (checked by `SurveyDataCheck`); Android side: `Survey.java`.
 
-## Friday on the PC (rc.73)
+## Friday on the PC (rc.73, files since rc.74)
 
 FRIDAY on the phone and FRIDAY on the owner's Windows PC work together on the home Wi-Fi. Nothing changes until a PC is connected.
 
 - **Connect:** on the PC open Friday > Phone > Connect phone, and type the 15 letters here in Settings > PC. The code works once, for five minutes.
 - **Shared:** today's plan, goals and notes. Both keep a full copy; what was edited away from home is sent when both meet again.
 - **The PC may ask the phone to** ring, stop ringing, open an app, play a YouTube video, switch the torch, copy text, speak, or call. A call is first confirmed on the phone. FRIDAY's pause stops all of these except ringing.
+- **Files both ways:** "ye file mere phone par bhejo" on the PC sends the marked file (File Explorer, desktop or Ctrl+C) or one found by its name; it lands in Downloads/FRIDAY (Android 10+) with a notification. From the phone: Share > Send to my PC, Settings > PC > Choose a file, or by voice (action `send_to_pc`); it lands in Downloads/Friday on the PC under a free name. Nothing opens by itself, the limit is 2 GB, and every piece travels over the same sealed link, so a lost piece is sent again (`PcFiles`, `PcShareActivity`, `link/phoneFiles.ts`).
 - **The phone may ask the PC:** Settings > PC > Ask the PC, or by voice ("PC par YouTube kholo", action `ask_pc`). The PC's own permission questions appear on the PC.
 - **When:** every few seconds while FRIDAY is open, about every 20 seconds while it only runs in the background, and less often when the PC can't be found. When Android has closed FRIDAY, the PC shows the phone as away.
 - **Private:** the code carries a one-time secret, both sides agree on a key with ECDH, and every message is AES-256-GCM. The key is kept with the Android Keystore. No internet server is involved.

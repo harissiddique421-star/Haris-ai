@@ -21,7 +21,8 @@ production-ready. Third-party character assets require separate redistribution r
 The app opens on the golden home: wake Friday, and the Plan, Phone, Memory, Goals, PC and Trading dashboards join around the
 core. Every job (a website, a timer, a chart, a question, a longer task) opens its own tab inside Friday with a soft sound;
 "Character" brings back the 3D character view. The phone app connects with a code over the home Wi-Fi (Phone > Connect phone),
-see [Android](android/README.md). The installer comes from the "Build Friday for Windows" workflow. Code: `src/golden/`, `link/`.
+see [Android](android/README.md). "Send this file to my phone" sends the file marked in its folder; the phone sends files back
+with Share > Send to my PC. The installer comes from the "Build Friday for Windows" workflow. Code: `src/golden/`, `link/`.
 
 ## Workspace contract
 

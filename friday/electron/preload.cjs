@@ -9,7 +9,7 @@
 
 'use strict';
 
-const { contextBridge, ipcRenderer } = require('electron');
+const { contextBridge, ipcRenderer, webUtils } = require('electron');
 
 /**
  * Get the list of capturable desktop sources (entire screen + individual
@@ -33,6 +33,8 @@ contextBridge.exposeInMainWorld('myraa', {
   version: process.versions.electron,
   // Serializable source metadata only; MediaStreams cannot cross this bridge.
   getDesktopCaptureSources,
+  /** Where a file is that the owner chose or dropped on the window. */
+  filePath: (file) => { try { return webUtils.getPathForFile(file); } catch { return ''; } },
   /** Native file picker for character import; returns an absolute path or null. */
   pickCharacterSource: () => ipcRenderer.invoke('dialog:pick-character'),
   /** Fixed local avatar actions; never a shell/desktop-tool execution channel. */

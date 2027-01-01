@@ -1,9 +1,13 @@
 /** Everything the golden PC home needs from the backend: the shared day, the phone link, this PC's state and market candles. */
+import { spawn } from 'node:child_process';
 import os from 'node:os';
+import path from 'node:path';
 import type { Express, Request, Response } from 'express';
 import { appEvents } from '../shared/appEvents';
 import { DayStore } from './dayStore';
-import { PhoneLink, type PhoneLinkOptions } from './phoneLink';
+import { fileToPhone } from './fileWords';
+import { findFiles, selectedFiles } from './findFile';
+import { PhoneLink, type PhoneLinkOptions, type PhoneResult } from './phoneLink';
 
 export const PHONE_TOOL = 'phoneAction', DAY_TOOL = 'dayPlan';
 const localDay = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -13,7 +17,7 @@ export class JarvisHub {
   private tabsSeen = 0;
   private last = os.cpus().map(c => c.times); private cpu = 0;
   constructor(o: Omit<PhoneLinkOptions, 'items'>, private readonly get: typeof fetch = fetch) {
-    this.day = new DayStore(o.dataDir); this.phone = new PhoneLink({ ...o, items: this.day });
+    this.day = new DayStore(o.dataDir); this.phone = new PhoneLink({ ...o, items: this.day, runAsk: async text => { const f = fileToPhone(text, true); return f === null ? o.runAsk(text) : (await this.sendFile(f)).message; } });
   }
   async initialize() { await this.day.initialize(); await this.phone.initialize(); }
 
@@ -46,6 +50,27 @@ export class JarvisHub {
   /** Opens a tab on the golden home. False when that screen is not open. */
   openTab(payload: Record<string, unknown>): boolean { if (!this.tabsOpen()) return false; appEvents.publish('tab.open', payload); return true; }
 
+  /** What the owner meant: the marked files when `words` is empty, a full path, or a name to look for. */
+  async sendFile(words: string, paths?: string[]): Promise<PhoneResult> {
+    let files = paths ?? [];
+    if (!paths && !this.phone.state().online) return this.phone.sendFile('');
+    if (!paths && path.isAbsolute(words)) files = [words];
+    else if (!paths && !words) {
+      const marked = await selectedFiles(); if (marked.length > 1) return { ok: false, message: 'Files are marked in more than one window. Mark them in one window only, or say the name of the file.' };
+      files = marked[0] ?? []; if (!files.length) return { ok: false, message: 'Which file? Click it once in its folder so it is marked, or say its name.' };
+    } else if (!paths) {
+      files = await findFiles(words); if (!files.length) return { ok: false, message: `I found no file called ${words}. Say it another way, or mark it in its folder.` };
+      if (files.length > 1) return { ok: false, message: `Several files fit: ${files.map(f => path.basename(f)).join(', ')}. Say the full name of one.` };
+    }
+    if (files.length > 30) return { ok: false, message: 'That is more than 30 files. Make them one zip file, then send that.' };
+    const all = await Promise.all(files.map(f => this.phone.sendFile(f))), bad = all.filter(r => !r.ok);
+    return all.length === 1 ? all[0] : bad.length ? { ok: false, message: `${all.length - bad.length} of ${all.length} files are on your phone. ${bad[0].message}` } : { ok: true, message: `All ${all.length} files are on your phone.` };
+  }
+  /** A big file takes a while: after some seconds the answer is that it is on its way. */
+  private soon(work: Promise<PhoneResult>, ms = 20_000): Promise<PhoneResult> {
+    let t: NodeJS.Timeout; return Promise.race([work, new Promise<PhoneResult>(r => { t = setTimeout(() => r({ ok: true, message: 'It is on its way. The tab shows how far it is.' }), ms); })]).finally(() => clearTimeout(t));
+  }
+
   /** The voice tools of the PC call (voiceTools.ts). */
   async tool(name: string, a: Record<string, unknown>): Promise<{ ok: boolean; result?: unknown; error?: string }> {
     try {
@@ -55,6 +80,7 @@ export class JarvisHub {
       }
       if (name === PHONE_TOOL) {
         if (a.action === 'status') return { ok: true, result: this.phone.state() };
+        if (a.action === 'send_file') { const r = await this.soon(this.sendFile(String(a.text || '').trim())); return r.ok ? { ok: true, result: r.message } : { ok: false, error: r.message }; }
         const r = await this.phone.command(String(a.action || ''), String(a.text || ''), a.on !== false); return r.ok ? { ok: true, result: r.message } : { ok: false, error: r.message };
       }
       const list = this.day.list(), text = String(a.text || '').trim(), kind = ['plan', 'goal', 'note'].includes(String(a.kind)) ? String(a.kind) : 'plan';
@@ -76,6 +102,11 @@ export class JarvisHub {
     app.post('/api/phone/pair/cancel', wrap(() => this.phone.stopPairing()));
     app.post('/api/phone/unpair', wrap(() => this.phone.unpair()));
     app.post('/api/phone/command', wrap(req => this.phone.command(String(req.body?.kind || ''), String(req.body?.text || ''), req.body?.on !== false)));
+    app.post('/api/phone/file', wrap(req => this.sendFile(String(req.body?.text || '').trim(), Array.isArray(req.body?.paths) ? req.body.paths.map(String).filter((p: string) => path.isAbsolute(p)) : undefined)));
+    app.post('/api/phone/file/show', wrap(req => {
+      const file = this.phone.files.where(String(req.body?.id || '')); if (!file) throw new Error('This file is not there any more.');
+      if (process.platform === 'win32') spawn('explorer.exe', [`/select,"${file}"`], { windowsVerbatimArguments: true, detached: true, stdio: 'ignore' }).on('error', () => {}).unref();
+    }));
     app.get('/api/market/candles', wrap(req => this.candles(String(req.query.code || ''), String(req.query.frame || ''), Number(req.query.count) || 5000)));
   }
 }

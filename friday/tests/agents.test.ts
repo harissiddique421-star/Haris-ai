@@ -168,6 +168,7 @@ test('second brain: Settings search and groups', async () => {
 test('ask_pc: declared to Gemini, and a ticked goal keeps its other days', async () => {
   const { MOBILE_TOOL } = await import('../src/mobile/actions');
   assert.ok((MOBILE_TOOL as any).parameters.properties.action.enum.includes('ask_pc')); assert.equal(agentFor('ask_pc'), 'device');
+  assert.ok((MOBILE_TOOL as any).parameters.properties.action.enum.includes('send_to_pc')); assert.equal(agentFor('send_to_pc'), 'device');
   const goal = { id: 'goal-1', kind: 'goal' as const, days: ['2026-12-30'] };
   assert.deepEqual(tick(goal, true, '2027-01-01'), { id: 'goal-1', days: ['2026-12-30', '2027-01-01'] }); assert.deepEqual(tick(goal, false, '2026-12-30'), { id: 'goal-1', days: [] });
   assert.deepEqual(tick({ id: 'p-1', kind: 'plan', days: [] }, true, '2027-01-01'), { id: 'p-1', done: true });

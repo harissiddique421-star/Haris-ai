@@ -97,7 +97,7 @@ public class MainActivity extends Activity {
   };
   /** True while this phone has no valid activation key: only the activation screen runs. */
   private boolean activationLocked;
-  static final String VERSION = "1.0.0-rc.73";
+  static final String VERSION = "1.0.0-rc.74";
   @Override public void onCreate(Bundle saved) {
     super.onCreate(saved);
     SelfDevelopment.start(this, VERSION);
@@ -639,6 +639,8 @@ public class MainActivity extends Activity {
     }
     /** Adds or changes one item of the shared plan, goals or notes. Returns "" or what is wrong. */
     @JavascriptInterface public String pcItem(String raw) { try { return raw == null || raw.length() > 20000 ? "This could not be saved." : PcLink.edit(MainActivity.this, new JSONObject(raw)); } catch (JSONException e) { return "This could not be saved."; } }
+    /** Android's own file list; what the user picks goes to the PC. */
+    @JavascriptInterface public void pcSendFile() { runOnUiThread(() -> { try { startActivity(PcShareActivity.choose(MainActivity.this)); } catch (RuntimeException e) { emit(json("type", "pc", "message", "The file list did not open.", "state", PcLink.state(MainActivity.this))); } }); }
     @JavascriptInterface public boolean pcAsk(String text) { return !PcLink.ask(MainActivity.this, text).isEmpty(); }
     /** Settings > Survey: connected or not, the site, how many forms, and the last problem. */
     @JavascriptInterface public String surveyState() { return Survey.state(MainActivity.this).toString(); }

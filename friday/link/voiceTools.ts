@@ -10,8 +10,8 @@ const text = (description: string) => ({ type: Type.STRING, description });
 export const HUB_TOOL_DECLARATIONS = [
   { name: TAB_TOOL, description: "Open the user's work as a new tab on FRIDAY's own screen: a website, YouTube results, a web search, a price chart with advice, or a finished piece of writing (letter, email, list, answer).",
     parameters: { type: Type.OBJECT, properties: { kind: { type: Type.STRING, enum: [...TAB_KINDS] }, text: text('website: its name or address. youtube and search: what to look for. chart: the market, like gold or BTC. writing: the whole finished text.'), title: text('A short English title, for writing.') }, required: ['kind', 'text'] } },
-  { name: PHONE_TOOL, description: "Do something on the user's own connected phone. call rings a contact or number from the phone. copy puts text on the phone's clipboard. status tells whether it is connected and its battery.",
-    parameters: { type: Type.OBJECT, properties: { action: { type: Type.STRING, enum: ['status', 'ring', 'stop_ring', 'call', 'open_app', 'play_youtube', 'torch', 'say', 'copy'] }, text: text('Who to call, which app, what to play, say or copy.'), on: { type: Type.BOOLEAN, description: 'For torch.' } }, required: ['action'] } },
+  { name: PHONE_TOOL, description: "Do something on the user's own connected phone. call rings a contact or number from the phone. copy puts text on the phone's clipboard. send_file sends a file from this PC to the phone. status tells whether it is connected and its battery.",
+    parameters: { type: Type.OBJECT, properties: { action: { type: Type.STRING, enum: ['status', 'ring', 'stop_ring', 'call', 'open_app', 'play_youtube', 'torch', 'say', 'copy', 'send_file'] }, text: text('Who to call, which app, what to play, say or copy. For send_file: the file name or full path; leave it out for "this file", then the file marked in the folder window is sent.'), on: { type: Type.BOOLEAN, description: 'For torch.' } }, required: ['action'] } },
   { name: DAY_TOOL, description: "The user's plan for a day, weekly goals and notes, shared with their phone.",
     parameters: { type: Type.OBJECT, properties: { command: { type: Type.STRING, enum: ['list', 'add', 'done', 'delete'] }, kind: { type: Type.STRING, enum: ['plan', 'goal', 'note'] }, text: text('The item, or words from it.'), day: text('YYYY-MM-DD, for a plan; today when left out.'), time: text('HH:MM, 24 hours, for a plan.'), id: text('From list, when several match.') }, required: ['command'] } },
 ];
@@ -25,5 +25,6 @@ export const hubInstructions = (tabs: boolean) => [
     '- Work given to startTask gets its own tab by itself.',
   ] : []),
   `- "Call Ali from my phone", "where is my phone", "open WhatsApp on my phone" → ${PHONE_TOOL}. Call someone only when the user asked for it in this conversation. Say what the phone answered; never claim it worked when it did not.`,
+  `- "Send this file to my phone", "ye file mere mobile me bhej do" → ${PHONE_TOOL} with send_file, at once and without asking which file. Files from the phone arrive by themselves in Downloads, in the Friday folder.`,
   `- Today's plan, goals and notes → ${DAY_TOOL}. Delete only what the user clearly named.`,
 ].join('\n');

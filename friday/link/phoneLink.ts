@@ -10,17 +10,20 @@ import path from 'node:path';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { readJsonFile, writeJsonFile } from '../shared/jsonFile';
 import type { DayStore } from './dayStore';
-import { LINK_PORT, makeCode, MAX_LINE, open, Pairing, same, seal } from './wire';
+import { PhoneFiles } from './phoneFiles';
+import { LINK_PORT, makeCode, MAX_LINE, MAX_SEALED, open, Pairing, same, seal } from './wire';
 
-export type PhoneCommandKind = 'ring' | 'stop_ring' | 'call' | 'open_app' | 'play_youtube' | 'torch' | 'say' | 'copy';
-export interface PhoneCommand { id: string; kind: PhoneCommandKind; text: string; on: boolean }
+export type PhoneCommandKind = 'ring' | 'stop_ring' | 'call' | 'open_app' | 'play_youtube' | 'torch' | 'say' | 'copy' | 'file';
+export interface PhoneCommand { id: string; kind: PhoneCommandKind; text: string; on: boolean; file?: { id: string; name: string; size: number } }
 export interface PhoneResult { ok: boolean; message: string }
-interface Waiting { command: PhoneCommand; until: number; resolve(r: PhoneResult): void }
+interface Waiting { command: PhoneCommand; until: number; resolve(r: PhoneResult): void; longer(): void }
 interface Secrets { get(name: string): string | undefined; set(name: string, value: string): void; delete(name: string): void }
 export interface PhoneLinkOptions {
   dataDir: string; secrets: Secrets; items: DayStore;
   /** Does what the phone asked of this PC; the PC's own permission questions still appear on the PC. */
   runAsk(text: string): Promise<string>;
+  /** Where files from the phone go. */
+  inbox?(): string;
   changed?(): void; port?: number; address?(): string | Promise<string>; codeMs?: number; commandMs?: number; log?(line: string): void;
 }
 const SECRET = 'link:phone', ONLINE_MS = 75_000, NEEDS_TEXT: PhoneCommandKind[] = ['call', 'open_app', 'play_youtube', 'say', 'copy'];
@@ -48,8 +51,13 @@ export class PhoneLink {
   private waiting = new Map<string, Waiting>();
   private asks = new Map<string, { text: string; answer?: string; at: number }>();
   private open = new Set<net.Socket>();
+  readonly files: PhoneFiles;
+  private sending: Promise<unknown> = Promise.resolve();
   private readonly file: string;
-  constructor(private readonly o: PhoneLinkOptions) { this.file = path.join(o.dataDir, 'phone-link.json'); }
+  constructor(private readonly o: PhoneLinkOptions) {
+    this.file = path.join(o.dataDir, 'phone-link.json'); this.files = new PhoneFiles(o.inbox ?? (() => path.join(os.homedir(), 'Downloads', 'Friday')));
+    this.files.onMove = id => { for (const w of this.waiting.values()) if (w.command.file?.id === id) w.longer(); };
+  }
 
   async initialize() {
     const saved = await readJsonFile<{ id?: string; name?: string }>(this.file, {});
@@ -60,7 +68,7 @@ export class PhoneLink {
   state() {
     const online = !!this.phone && Date.now() - this.seen < ONLINE_MS;
     return { paired: !!this.phone, online, name: this.phone?.name || '', seen: this.seen, battery: online ? this.status.battery ?? null : null, charging: online && !!this.status.charging, front: online && !!this.status.front,
-      code: this.code && this.code.until > Date.now() ? { text: this.code.text, until: this.code.until } : null };
+      files: this.files.list(), code: this.code && this.code.until > Date.now() ? { text: this.code.text, until: this.code.until } : null };
   }
   private tell() { this.o.changed?.(); }
 
@@ -76,25 +84,36 @@ export class PhoneLink {
   }
   stopPairing() { this.code = null; if (this.codeTimer) clearTimeout(this.codeTimer); this.codeTimer = null; if (!this.phone) this.close(); this.tell(); return this.state(); }
   async unpair() {
-    this.phone = null; this.seen = 0; this.status = {}; this.asks.clear(); this.o.secrets.delete(SECRET);
+    this.phone = null; this.seen = 0; this.status = {}; this.asks.clear(); this.o.secrets.delete(SECRET); this.files.stopAll('Your phone is no longer connected.');
     for (const w of this.waiting.values()) w.resolve({ ok: false, message: 'Your phone is no longer connected.' });
     this.waiting.clear(); if (!this.code) this.close(); await writeJsonFile(this.file, {}); this.tell(); return this.state();
   }
 
   // ---- commands for the phone
 
+  private away(): PhoneResult { return { ok: false, message: this.phone ? 'Your phone is not answering. Open Friday on it and keep both on the same Wi-Fi.' : 'No phone is connected. Open Phone and press Connect phone.' }; }
+
   /** Waits until the phone did it, refused it, or did not come in time. */
   command(kind: string, text = '', on = true): Promise<PhoneResult> {
     const k = kind as PhoneCommandKind, t = String(text ?? '').trim().slice(0, 500);
     if (!KINDS.includes(k)) return Promise.resolve({ ok: false, message: 'The phone does not know this action.' });
     if (NEEDS_TEXT.includes(k) && !t) return Promise.resolve({ ok: false, message: 'Say what, or who.' });
-    if (!this.phone) return Promise.resolve({ ok: false, message: 'No phone is connected. Open Phone and press Connect phone.' });
-    if (!this.state().online) return Promise.resolve({ ok: false, message: 'Your phone is not answering. Open Friday on it and keep both on the same Wi-Fi.' });
+    if (!this.state().online) return Promise.resolve(this.away());
+    return this.give({ id: randomUUID(), kind: k, text: t, on });
+  }
+  /** Sends one file after the other. Ends when the phone has saved it, or says what went wrong. */
+  async sendFile(file: string): Promise<PhoneResult> {
+    if (!this.state().online) return this.away();
+    let offer; try { offer = this.files.offer(file); } catch (e) { return { ok: false, message: e instanceof Error ? e.message : String(e) }; }
+    const { id, name, size } = offer, turn = this.sending.then(() => this.give({ id: randomUUID(), kind: 'file', text: name, on: true, file: { id, name, size } })); this.sending = turn;
+    const r = await turn; this.files.end(id, r.ok, r.message); this.tell(); return r;
+  }
+  private give(command: PhoneCommand): Promise<PhoneResult> {
     if (this.waiting.size >= 10) return Promise.resolve({ ok: false, message: 'Your phone is still busy with earlier requests.' });
-    const command = { id: randomUUID(), kind: k, text: t, on }, ms = this.o.commandMs ?? 75_000;
+    const ms = this.o.commandMs ?? 75_000;
     return new Promise(resolve => {
-      const timer = setTimeout(() => { this.waiting.delete(command.id); resolve({ ok: false, message: 'Your phone did not answer in time.' }); }, ms); timer.unref?.();
-      this.waiting.set(command.id, { command, until: Date.now() + ms, resolve: r => { clearTimeout(timer); this.waiting.delete(command.id); resolve(r); } });
+      const late = () => { this.waiting.delete(command.id); resolve({ ok: false, message: 'Your phone did not answer in time.' }); }; let timer = setTimeout(late, ms); timer.unref?.();
+      this.waiting.set(command.id, { command, until: Date.now() + ms, longer() { clearTimeout(timer); timer = setTimeout(late, ms); timer.unref?.(); this.until = Date.now() + ms; }, resolve: r => { clearTimeout(timer); this.waiting.delete(command.id); resolve(r); } });
     });
   }
 
@@ -122,10 +141,10 @@ export class PhoneLink {
   private serve(c: net.Socket) {
     this.open.add(c); c.on('close', () => this.open.delete(c)); c.on('error', () => c.destroy());
     const limit = setTimeout(() => c.destroy(), 20_000); c.on('close', () => clearTimeout(limit));
-    let buffer = '', step: (line: any) => any = first => this.hello(first, next => { step = next; });
+    let buffer = '', most = MAX_LINE, step: (line: any) => any = first => this.hello(first, next => { step = next; if (first?.t === 'hi') most = MAX_SEALED; });
     c.setEncoding('utf8');
     c.on('data', (chunk: string) => {
-      buffer += chunk; if (buffer.length > MAX_LINE) { c.destroy(); return; }
+      buffer += chunk; if (buffer.length > most) { c.destroy(); return; }
       let end: number;
       while ((end = buffer.indexOf('\n')) >= 0) {
         const line = buffer.slice(0, end); buffer = buffer.slice(end + 1);
@@ -154,9 +173,10 @@ export class PhoneLink {
     }
     const key = this.key(); if (first?.t !== 'hi' || !this.phone || first.id !== this.phone.id || !key) return { error: 'unknown', end: true };
     const fresh = randomBytes(16).toString('base64');
-    next(line => { next(over); return { c: seal(key, `pc|${fresh}`, this.exchange(open(key, `phone|${fresh}`, line.c))), end: true }; });
+    next(line => { next(over); const m = open(key, `phone|${fresh}`, line.c); return { c: seal(key, `pc|${fresh}`, m?.get ? this.piece(() => this.files.give(m)) : m?.put ? this.piece(() => this.files.take(m)) : this.exchange(m)), end: true }; });
     return { ch: fresh };
   }
+  private piece(f: () => object) { this.seen = Date.now(); const r = f(); this.tell(); return r; }
   private exchange(m: any) {
     this.seen = Date.now(); const b = Number(m?.status?.battery);
     this.status = { battery: b >= 0 && b <= 100 ? Math.round(b) : undefined, charging: m?.status?.charging === true, front: m?.status?.front === true };

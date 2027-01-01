@@ -102,12 +102,33 @@ final class PcLink {
     h.changed();
   }
 
+  private static byte[] key(Context c) throws Exception {
+    SharedPreferences p=prefs(c);Cipher x=Cipher.getInstance("AES/GCM/NoPadding");x.init(Cipher.DECRYPT_MODE,secret(),new GCMParameterSpec(128,PcWire.un64(p.getString("iv",""))));return x.doFinal(PcWire.un64(p.getString("cipher","")));
+  }
+  private static JSONObject say(Context c,String id,String at,byte[] key,JSONObject body) throws PcWire.Problem {
+    try{return PcWire.talk(at,PcWire.PORT,id,key,body);}
+    catch(PcWire.Problem e){
+      // Another computer may have this address now, so an unknown answer is a reason to look around too.
+      if(!e.code.isEmpty()&&!"unknown".equals(e.code))throw e;
+      String found=PcWire.find(id,PcWire.PORT,everyone());if(found.isEmpty()||found.equals(at))throw e;
+      JSONObject answer=PcWire.talk(found,PcWire.PORT,id,key,body);
+      synchronized(LOCK){if(id.equals(prefs(c).getString("id","")))prefs(c).edit().putString("host",found).apply();}
+      return answer;
+    }
+  }
+  /** For files: talks to the PC that is paired right now, beside the usual rounds. */
+  static PcWire.Talk line(Context c) throws PcWire.Problem {
+    final Context app=c.getApplicationContext();final String id;final byte[] key;
+    synchronized(LOCK){if(!paired(app))throw new PcWire.Problem("file","Connect your PC first, in Settings, then PC.");id=prefs(app).getString("id","");try{key=key(app);}catch(Exception e){throw new PcWire.Problem("file","The saved connection could not be read. Connect again with a new code.");}}
+    return body->{String at;synchronized(LOCK){if(!id.equals(prefs(app).getString("id","")))throw new PcWire.Problem("file","The PC was disconnected.");at=prefs(app).getString("host","");}return say(app,id,at,key,body);};
+  }
+
   private static boolean round(Context c){
     JSONArray sentItems,sentResults,sentAsks=new JSONArray();JSONObject body=new JSONObject();String id,at;byte[] key;
     synchronized(LOCK){
       SharedPreferences p=prefs(c);if(!paired(c))return false;id=p.getString("id","");at=p.getString("host","");
       try{
-        Cipher x=Cipher.getInstance("AES/GCM/NoPadding");x.init(Cipher.DECRYPT_MODE,secret(),new GCMParameterSpec(128,PcWire.un64(p.getString("iv",""))));key=x.doFinal(PcWire.un64(p.getString("cipher","")));
+        key=key(c);
         sentItems=new JSONArray(items(c).waiting().toString());sentResults=new JSONArray(results.values());
         for(JSONObject a:asks.values())if(!a.has("answer"))sentAsks.put(new JSONObject().put("id",a.getString("id")).put("text",a.getString("text")));
         body.put("rev",p.getLong("rev",0)).put("items",sentItems).put("results",sentResults).put("asks",sentAsks).put("status",status(c));
@@ -115,14 +136,7 @@ final class PcLink {
     }
     JSONObject answer;
     try{
-      try{answer=PcWire.talk(at,PcWire.PORT,id,key,body);}
-      catch(PcWire.Problem e){
-        // Another computer may have this address now, so an unknown answer is a reason to look around too.
-        if(!e.code.isEmpty()&&!"unknown".equals(e.code))throw e;
-        String found=PcWire.find(id,PcWire.PORT,everyone());if(found.isEmpty()||found.equals(at))throw e;
-        answer=PcWire.talk(found,PcWire.PORT,id,key,body);
-        synchronized(LOCK){if(id.equals(prefs(c).getString("id","")))prefs(c).edit().putString("host",found).apply();}
-      }
+      answer=say(c,id,at,key,body);
     }catch(PcWire.Problem e){synchronized(LOCK){problem=e.getMessage();}return false;}
     List<JSONObject> todo=new ArrayList<>();
     synchronized(LOCK){
@@ -160,6 +174,7 @@ final class PcLink {
     if("ring".equals(kind)){PhoneFinder.ring(c,PhoneFinder.RING_MS,null);done(id,true,"Your phone is ringing for a minute.");return;}
     if("stop_ring".equals(kind)){PhoneFinder.stop(c);done(id,true,"Your phone stopped ringing.");return;}
     if(Autonomy.paused(c)){done(id,false,"Friday is paused on your phone. Turn the pause off there first.");return;}
+    if("file".equals(kind)){JSONObject f=k.optJSONObject("file");if(f==null)done(id,false,"The phone could not take this file.");else PcFiles.take(c,f,(ok,said)->done(id,ok,said));return;}
     Host h;synchronized(LOCK){h=host;}
     if(h==null){done(id,false,"Open Friday on your phone first.");return;}
     if("say".equals(kind)){

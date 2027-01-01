@@ -4,6 +4,7 @@ import { TERMINAL_TASK_STATES, type TaskView } from '../lib/appApi';
 import { analyse, linesFor, viewFrame, type Analysis, type FrameView, type Plan } from '../mobile/trading/analysis';
 import { drawChart } from '../mobile/trading/chart';
 import { price, resolveMarket, TIMEFRAMES, type Market, type Timeframe } from '../mobile/trading/market';
+import type { FileMove } from '../../link/phoneFiles';
 import { candles } from './useHub';
 
 export const isDesktop = () => !!(window as unknown as { myraa?: { isDesktop?: boolean } }).myraa?.isDesktop;
@@ -35,6 +36,15 @@ export function WebWork({ url, onTitle, onDone }: { url: string; onTitle(title: 
     <span className="soft where">{host}</span>
     <button type="button" className="btn" onClick={() => window.open(at, '_blank')}>Open in my browser</button>
   </div>{problem && <p role="alert" className="alert">{problem}</p>}<div className="web-box" ref={box} /></>;
+}
+
+const mb = (n: number) => n < 1_000_000 ? `${Math.max(1, Math.round(n / 1000))} KB` : `${(n / 1_000_000).toFixed(1)} MB`;
+export function FileWork({ move, onShow }: { move: FileMove; onShow(): void }) {
+  const part = move.size ? Math.min(100, Math.round(100 * move.moved / move.size)) : move.state === 'done' ? 100 : 0, here = move.way === 'to-pc';
+  return <><p className="huge">{move.state === 'failed' ? 'Stopped' : move.state === 'done' ? 'Done' : `${part}%`}</p><div className="meter wide" role="progressbar" aria-valuenow={part} aria-label={move.name}><i style={{ width: `${part}%` }} /></div>
+    <div className="line"><span>{here ? 'From your phone' : 'To your phone'}</span><b>{move.size ? mb(move.size) : mb(move.moved)}</b></div>
+    <p className={move.state === 'failed' ? 'alert' : 'soft'} role="status">{move.message || (move.state === 'waiting' ? 'Waiting for your phone to take it' : 'On its way')}</p>
+    {here && move.state === 'done' && <div className="row"><button type="button" className="btn main" onClick={onShow}>Show in folder</button></div>}</>;
 }
 
 export function TimerWork({ dueAt, minutes, now }: { dueAt: number; minutes: number; now: number }) {

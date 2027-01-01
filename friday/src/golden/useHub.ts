@@ -1,10 +1,11 @@
 /** The golden home's data: the shared day, the phone and this PC, asked for every few seconds while the window is open. */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { DayItem } from '../../link/dayStore';
+import type { FileMove } from '../../link/phoneFiles';
 import type { Candle } from '../mobile/trading/indicators';
 import { readCandles, type Timeframe } from '../mobile/trading/market';
 
-export interface PhoneView { paired: boolean; online: boolean; name: string; seen: number; battery: number | null; charging: boolean; front: boolean; code: { text: string; until: number } | null }
+export interface PhoneView { paired: boolean; online: boolean; name: string; seen: number; battery: number | null; charging: boolean; front: boolean; files: FileMove[]; code: { text: string; until: number } | null }
 export interface HubData { items: DayItem[]; phone: PhoneView; pc: { name: string; cpu: number; memory: number; uptime: number } }
 
 export async function send<T>(url: string, body?: unknown, signal?: AbortSignal, method = body === undefined ? 'GET' : 'POST'): Promise<T> {
@@ -27,6 +28,8 @@ export function useHub(golden: boolean) {
     void refresh(); const t = setInterval(() => void refresh(), 4000);
     return () => { alive.current = false; clearInterval(t); };
   }, [golden, refresh]);
+  const moving = !!data?.phone.files.some(f => f.state === 'waiting' || f.state === 'moving');
+  useEffect(() => { if (!moving) return; const t = setInterval(() => void refresh(), 700); return () => clearInterval(t); }, [moving, refresh]);
   return { data, refresh };
 }
 

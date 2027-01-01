@@ -7,7 +7,7 @@
  */
 import { createCipheriv, createDecipheriv, createECDH, createHmac, pbkdf2Sync, randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
 
-export const LINK_PORT = 47181, MAX_LINE = 400_000, ROUNDS = 120_000;
+export const LINK_PORT = 47181, MAX_LINE = 400_000, MAX_SEALED = 3_000_000, ROUNDS = 120_000;
 const LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
 export function makeCode(ip: string): { code: string; secret: string } {

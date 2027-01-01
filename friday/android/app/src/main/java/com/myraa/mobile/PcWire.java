@@ -118,6 +118,45 @@ final class PcWire {
     }catch(IOException e){throw new Problem("",UNREACHED);}
     catch(GeneralSecurityException|JSONException e){throw new Problem("bad","The PC's answer could not be read. Connect again with a new code.");}
   }
+  // ---- files, a piece at a time; a piece that got lost is asked for or brought again
+
+  static final int PIECE=1_000_000;private static final int TRIES=6;
+  /** One exchange with the paired PC; PcLink also looks for a new address when the PC moved. */
+  interface Talk { JSONObject say(JSONObject body) throws Problem; }
+  interface Progress { void at(long moved); }
+  private static JSONObject piece(Talk pc,JSONObject body) throws Problem {
+    for(int n=1;;n++)try{
+      JSONObject r=pc.say(body);String bad=r.optString("error");if(!bad.isEmpty())throw new Problem("file",bad);return r;
+    }catch(Problem e){
+      if("file".equals(e.code)||n==TRIES)throw e;
+      try{Thread.sleep(1500L*n);}catch(InterruptedException i){Thread.currentThread().interrupt();throw e;}
+    }
+  }
+  /** Takes the file the PC offers and writes it to `out`. */
+  static void take(Talk pc,String id,long size,OutputStream out,Progress seen) throws Problem,IOException {
+    try{
+      for(long at=0;at<size;){
+        byte[] b=un64(piece(pc,new JSONObject().put("get",id).put("at",at)).getString("data"));if(b.length==0||at+b.length>size)throw new Problem("file","The file did not arrive whole. Send it again.");
+        out.write(b);at+=b.length;seen.at(at);
+      }
+    }catch(JSONException|GeneralSecurityException e){throw new Problem("file","The PC sent something this app does not understand. Update Friday on both.");}
+  }
+  /** Brings a file to the PC and returns the name it was saved under. `size` is only for the PC's progress bar; 0 when unknown. */
+  static String bring(Talk pc,String id,String name,long size,InputStream in,Progress seen) throws Problem,IOException {
+    byte[] now=new byte[PIECE],next=new byte[PIECE];int n=fill(in,now);long at=0;
+    try{
+      while(true){
+        // Reading ahead tells whether this piece is the last one.
+        int more=n<PIECE?0:fill(in,next);boolean last=more==0;
+        JSONObject r=piece(pc,new JSONObject().put("put",id).put("name",name).put("size",size).put("at",at).put("last",last).put("data",b64(n==PIECE?now:Arrays.copyOf(now,n))));
+        at+=n;if(r.optLong("at")!=at)throw new Problem("file","The file did not arrive whole. Send it again.");seen.at(at);
+        if(last){if(!r.optBoolean("done"))throw new Problem("file","The PC could not save this file.");return r.optString("name",name);}
+        byte[] swap=now;now=next;next=swap;n=more;
+      }
+    }catch(JSONException e){throw new Problem("file","The file could not be sent.");}
+  }
+  private static int fill(InputStream in,byte[] b) throws IOException {int n=0;while(n<b.length){int k=in.read(b,n,b.length-n);if(k<0)break;n+=k;}return n;}
+
   /** Asks the whole Wi-Fi where the paired PC is now (the router may have moved it). "" when nobody answers. */
   static String find(String id,int port,Collection<InetAddress> everyone){
     try(DatagramSocket s=new DatagramSocket()){

@@ -2,7 +2,7 @@
  * The golden home of FRIDAY on the PC: particles join when she wakes up, living fibres lead from her core to six
  * dashboards, and every piece of work opens as its own tab on this same screen, with a soft sound.
  */
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type FormEvent, type ReactNode } from 'react';
 import '@fontsource/saira-semi-condensed/latin-300.css';
 import '@fontsource/saira-semi-condensed/latin-400.css';
 import '@fontsource/saira-semi-condensed/latin-500.css';
@@ -16,9 +16,9 @@ import { NeuronWeb, WakeCore } from './canvas';
 import { cap, readOrder, VIEWS, voiceTab, type NewTab, type PhoneKind } from './commands';
 import { tone, type Tone } from './tone';
 import { candles, dayOf, send, thisWeek, todayPlan, useHub } from './useHub';
-import { BUSY_TASK, ChartWork, marketOf, Steps, TaskWork, taskEnd, TimerWork, WebWork } from './Work';
+import { BUSY_TASK, ChartWork, marketOf, Steps, TaskWork, taskEnd, FileWork, TimerWork, WebWork } from './Work';
 
-type Tab = { id: number; kind: NewTab['kind'] | 'task'; title: string; steps: string[]; busy: boolean; url?: string; minutes?: number; market?: string; text?: string; taskId?: string; dueAt?: number; utility?: string; failed?: boolean };
+type Tab = { id: number; kind: NewTab['kind'] | 'task' | 'file'; fileId?: string; title: string; steps: string[]; busy: boolean; url?: string; minutes?: number; market?: string; text?: string; taskId?: string; dueAt?: number; utility?: string; failed?: boolean };
 const TITLES = ["Today's plan", 'Your phone', 'Memory', 'This week', 'This computer', 'Trading'], MAX_TABS = 8;
 const ICONS = ['M4 5h16v16H4zM4 10h16M8 3v4M16 3v4', 'M7 2.5h10v19H7zM10.5 18.5h3', 'M12 6.5C10 5 6.5 4.5 3 5v13.5c3.5-.5 7 0 9 1.5 2-1.5 5.5-2 9-1.5V5c-3.5-.5-7 0-9 1.5z', 'M5 21V4h13l-3 4.5 3 4.5H5', 'M3 4h18v12H3zM8 20h8M12 16v4', 'M4 20v-6h3v6zM10.5 20v-10h3v10zM17 20V5h3v15z'];
 const PLACES = ICONS.map((_, i) => { const r = (-90 + i * 60) * Math.PI / 180; return { left: `${50 + 42 * Math.cos(r)}%`, top: `${50 + 42 * Math.sin(r)}%` }; });
@@ -79,7 +79,7 @@ export function GoldenHome(p: GoldenHomeProps) {
   const patch = useCallback((id: number, f: (t: Tab) => Partial<Tab>) => setTabs(all => all.map(t => t.id === id ? { ...t, ...f(t) } : t)), []);
   const addStep = useCallback((id: number, text: string) => patch(id, t => t.steps.includes(text) ? {} : { steps: [...t.steps, text] }), [patch]);
   const finish = useCallback((id: number, ok = true) => { const t = live.current.tabs.find(x => x.id === id); if (t?.busy) sound('done'); patch(id, () => ({ busy: false, failed: !ok })); }, [patch, sound]);
-  const openTab = useCallback((tab: NewTab | { kind: 'task'; title: string; taskId: string }): number => {
+  const openTab = useCallback((tab: NewTab | { kind: 'task'; title: string; taskId: string } | { kind: 'file'; title: string; fileId: string }): number => {
     const id = nextId.current++, base: Tab = { ...tab, id, steps: [], busy: true };
     // The oldest finished tab gives way; work that is still going keeps its tab.
     setTabs(all => { const drop = all.length >= MAX_TABS ? all.find(t => !t.busy || t.kind === 'web')?.id : undefined; return [...all.filter(t => t.id !== drop), base]; });
@@ -87,6 +87,7 @@ export function GoldenHome(p: GoldenHomeProps) {
     if (tab.kind === 'web') { addStep(id, 'Opening the page'); speak(`${tab.title} is opening here.`); }
     else if (tab.kind === 'paper') { addStep(id, 'Written'); patch(id, () => ({ busy: false })); speak(`${tab.title} is ready in its own tab.`); }
     else if (tab.kind === 'chart') speak(`Checking ${marketOf(tab.market).market?.label ?? tab.market} now.`);
+    else if (tab.kind === 'file') { /* the effect that follows files speaks */ }
     else if (tab.kind === 'task') speak('I opened a tab for this work, so you can watch every step.');
     else if (tab.kind === 'timer') {
       // A timer set by voice already runs; this tab only follows it.
@@ -123,6 +124,16 @@ export function GoldenHome(p: GoldenHomeProps) {
   }, [p.tasks, tabs, openTab, finish, speak]);
   useEffect(() => { const on = (e: Event) => { const t = voiceTab((e as CustomEvent).detail || {}); if (t) openTab(t); }; window.addEventListener('friday:tab', on); return () => window.removeEventListener('friday:tab', on); }, [openTab]);
 
+  // A file that goes to the phone or comes from it, whoever started it.
+  useEffect(() => {
+    for (const f of phone?.files ?? []) {
+      const mine = tabs.find(t => t.fileId === f.id), busy = f.state === 'waiting' || f.state === 'moving', end = f.way === 'to-pc' ? `${f.name} came from your phone.` : `${f.name} is on your phone.`;
+      if (mine) { if (mine.busy && !busy) { speak(f.state === 'done' ? end : f.message); finish(mine.id, f.state === 'done'); } continue; }
+      if (seen.current.has(f.id) || f.at < since.current) continue; seen.current.add(f.id);
+      openTab({ kind: 'file', title: f.name.length > 42 ? `${f.name.slice(0, 40)}…` : f.name, fileId: f.id }); speak(f.way === 'to-pc' ? `${f.name} is coming from your phone.` : `Sending ${f.name} to your phone.`);
+    }
+  }, [phone?.files, tabs, openTab, finish, speak]);
+
   // ---- the clock, timers, this PC's battery and the small gold chart
   const fast = tabs.some(t => t.kind === 'timer' && t.busy) || !!phone?.code;
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), fast ? 250 : 15_000); return () => clearInterval(t); }, [fast]);
@@ -147,9 +158,19 @@ export function GoldenHome(p: GoldenHomeProps) {
     speak({ ring: 'Ringing your phone now.', stop_ring: 'Stopping the ringing.', call: `Your phone is calling ${text}.`, open_app: `Opening ${text} on your phone.`, play_youtube: `Playing ${text} on your phone.`, torch: on ? 'Turning on the torch.' : 'Turning off the torch.', copy: 'Sending it to your phone.' }[kind]);
     try { const r = await send<{ ok: boolean; message: string }>('/api/phone/command', { kind, text, on }); if (r.ok && kind === 'torch') setTorch(on); speak(r.ok ? r.message || 'Done on your phone.' : r.message); } catch (e) { speak(message(e)); }
   };
+  const sendFiles = async (body: { text?: string; paths?: string[] }) => {
+    if (!phone?.paired) { setActive(0); show(1); return; }
+    speak(body.paths || body.text ? 'Sending it to your phone.' : 'Looking for the file you marked.'); setTimeout(() => void refresh(), 400);
+    try { const r = await send<{ ok: boolean; message: string }>('/api/phone/file', body); speak(r.message); } catch (e) { speak(message(e)); } void refresh();
+  };
+  const dropped = (list: FileList | null) => {
+    const at = (window as unknown as { myraa?: { filePath?(f: File): string } }).myraa?.filePath, paths = [...list ?? []].map(f => at?.(f) || '').filter(Boolean);
+    if (paths.length) void sendFiles({ paths }); else if (list?.length) speak('Files can be sent only from the Windows app.');
+  };
   const run = (text: string) => {
     const o = readOrder(text); if (!o) return;
     if (o.do === 'show') show(o.view); else if (o.do === 'sleep') sleep(); else if (o.do === 'tab') openTab(o.tab);
+    else if (o.do === 'file') void sendFiles({ text: o.text });
     else if (o.do === 'phone') { setActive(0); setView(1); void onPhone(o.kind, o.text, o.on); }
     else { setActive(0); setView(o.kind === 'note' ? 2 : 0); sound('open'); void save({ kind: o.kind, text: o.text, ...(o.kind === 'plan' ? { day: today, time: o.time } : {}) }, o.kind === 'note' ? 'I will remember that.' : `Added to today: ${o.text}.`); }
   };
@@ -185,6 +206,7 @@ export function GoldenHome(p: GoldenHomeProps) {
         : <>{phone.battery !== null && <div className="line"><span>{phone.charging ? 'Battery, charging' : 'Battery'}</span><Meter v={phone.battery} /><b>{phone.battery}%</b></div>}<div className="line"><span>Last heard from</span><b>{online ? 'Just now' : phone.seen ? new Date(phone.seen).toLocaleString('en-US', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : 'Not yet'}</b></div>
           <form className="field" onSubmit={e => { const t = take(e); if (t) void onPhone('call', t); }}><input name="t" aria-label="Who to call" placeholder="Name or number to call" autoComplete="off" /><button className="btn">Call</button></form>
           <form className="field" onSubmit={e => { const t = take(e); if (t) void onPhone('copy', t); }}><input name="t" aria-label="Text for your phone" placeholder="Text or link to copy on your phone" autoComplete="off" /><button className="btn">Send</button></form>
+          <div className="row"><label className="btn">Send a file<input type="file" multiple className="hidden-file" onChange={e => { dropped(e.target.files); e.target.value = ''; }} /></label><span className="soft">or drop it anywhere on Friday</span></div>
           <div className="row">{btn('Ring my phone', () => void onPhone('ring'))}{btn('Stop ringing', () => void onPhone('stop_ring'))}{btn(torch ? 'Torch off' : 'Torch on', () => void onPhone('torch', '', !torch))}{btn('Disconnect', () => pair('/api/phone/unpair', 'Your phone is disconnected.'))}</div></> }),
     () => ({ sub: 'Things you asked me to remember', body: <>{notes.map(i => <div className="line" key={i.id}><span>{i.text}</span>{drop(i)}</div>)}<form className="field" onSubmit={e => { const t = take(e); if (t) void save({ kind: 'note', text: t }, 'I will remember that.'); }}><input name="t" aria-label="Something to remember" placeholder="Something to remember" autoComplete="off" /><button className="btn">Add</button></form><div className="row">{btn(`What Friday learned about you (${p.memories})`, p.onMemories)}{btn('Old talks', p.onHistory)}</div></> }),
     () => ({ sub: 'Press a goal to mark today', body: <>{goals.map(g => { const on = g.days.includes(today); return <div className="line" key={g.id}><button type="button" className="grow" aria-pressed={on} onClick={() => void save({ id: g.id, days: on ? g.days.filter(d => d !== today) : [...g.days, today] }, on ? `${g.text}: today is unmarked.` : `${g.text}: done for today.`)}><span>{g.text}</span>{week.map(d => <span key={d} className={g.days.includes(d) ? 'dot full' : 'dot'} />)}<b>{count(g)} of 7</b></button>{drop(g)}</div>; })}<form className="field" onSubmit={e => { const t = take(e); if (t) void save({ kind: 'goal', text: t }, `New goal: ${t}.`); }}><input name="t" aria-label="Add a goal" placeholder="Add a goal" autoComplete="off" /><button className="btn">Add</button></form></> }),
@@ -195,6 +217,7 @@ export function GoldenHome(p: GoldenHomeProps) {
   const inside = (t: Tab): ReactNode => {
     const task = t.taskId ? p.tasks[t.taskId] : undefined;
     if (t.kind === 'web') return <WebWork url={t.url!} onTitle={x => x && patch(t.id, () => ({ title: x.slice(0, 60) }))} onDone={() => patch(t.id, () => ({ busy: false, steps: [] }))} />;
+    const move = t.fileId && phone?.files.find(f => f.id === t.fileId); if (move) return <FileWork move={move} onShow={() => void send('/api/phone/file/show', { id: move.id }).catch(e => speak(message(e)))} />;
     if (t.kind === 'timer' && t.dueAt) return <TimerWork dueAt={t.dueAt} minutes={t.minutes!} now={now} />;
     if (t.kind === 'chart') return <ChartWork market={t.market!} onSay={speak} onStep={x => addStep(t.id, x)} onDone={ok => finish(t.id, ok)} />;
     if (task) return <TaskWork task={task} onAct={(a, x) => act(task, a, x)} />;
@@ -202,7 +225,8 @@ export function GoldenHome(p: GoldenHomeProps) {
   };
   const home = active === 0, tab = tabs.find(t => t.id === active), dots = ['Voice ready', data ? 'PC ready' : 'PC is starting', !phone?.paired ? 'No phone connected yet' : online ? 'Phone connected' : 'Phone is not near'];
 
-  return <div className={awake ? 'gold' : 'gold asleep'}>
+  const overFile = (e: DragEvent) => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; } };
+  return <div className={awake ? 'gold' : 'gold asleep'} onDragOver={overFile} onDrop={e => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); dropped(e.dataTransfer.files); } }}>
     {home && view < 0 && <canvas className="sky" ref={bigCanvas} aria-hidden="true" />}
     {awake && home && view < 0 && <canvas className="sky" ref={webCanvas} aria-hidden="true" />}
     <header><h1>Friday</h1>

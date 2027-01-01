@@ -6,7 +6,7 @@ import java.util.*;
 import org.json.*;
 
 /**
- * The phone's side of the PC link. With arguments (`pair <port> <code>` or `talk <port> <id> <key> <body>`) it talks to a
+ * The phone's side of the PC link. With arguments (`pair <port> <code>` or `talk <port> <id> <key> <body>`, or `take` and `bring` for a file) it talks to a
  * running PC side, which tests/phoneWire.test.ts uses to check both languages against each other.
  */
 public final class PcWireCheck {
@@ -15,6 +15,16 @@ public final class PcWireCheck {
     if(a.length>0){
       try{
         if("pair".equals(a[0])){String[] c=PcWire.readCode(a[2]);ok(c!=null,"code");PcWire.Paired p=PcWire.pair(c[0],Integer.parseInt(a[1]),c[1],"Test \u0641\u0648\u0646 1");System.out.println(new JSONObject().put("id",p.id).put("key",PcWire.b64(p.key)));}
+        else if("take".equals(a[0])||"bring".equals(a[0])){
+          int[] n={0};byte[] key=PcWire.un64(a[3]);PcWire.Talk pc=body->{
+            JSONObject r=PcWire.talk("127.0.0.1",Integer.parseInt(a[1]),a[2],key,body);
+            // The second answer gets lost on the way, so the same piece is asked for or brought again.
+            if(++n[0]==2)throw new PcWire.Problem("","lost");return r;
+          };
+          java.io.File f=new java.io.File(a[5]);
+          if("take".equals(a[0]))try(java.io.OutputStream out=new java.io.FileOutputStream(f)){PcWire.take(pc,a[4],Long.parseLong(a[6]),out,at->{});System.out.println("{}");}
+          else try(java.io.InputStream in=new java.io.FileInputStream(f)){System.out.println(new JSONObject().put("name",PcWire.bring(pc,a[4],a[6],f.length(),in,at->{})));}
+        }
         else System.out.println(PcWire.talk("127.0.0.1",Integer.parseInt(a[1]),a[2],PcWire.un64(a[3]),new JSONObject(a[4])));
       }catch(PcWire.Problem e){System.out.println(new JSONObject().put("code",e.code).put("problem",e.getMessage()));}
       return;

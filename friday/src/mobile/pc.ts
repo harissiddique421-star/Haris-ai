@@ -1,5 +1,5 @@
 /** Settings > PC on the phone: connect to FRIDAY on the owner's PC, share the plan, goals and notes, and ask the PC. */
-interface PcBridge { pcState?(): string; pcConnect?(code: string): void; pcItem?(json: string): string; pcAsk?(text: string): boolean; }
+interface PcBridge { pcState?(): string; pcConnect?(code: string): void; pcItem?(json: string): string; pcAsk?(text: string): boolean; pcSendFile?(): void; }
 interface Item { id: string; kind: 'plan' | 'goal' | 'note'; text: string; day: string; time: string; done: boolean; days: string[]; at: number }
 interface PcState { paired: boolean; pc: string; online: boolean; problem: string; items: Item[]; asks: { id: string; text: string; answer?: string }[] }
 
@@ -13,6 +13,8 @@ export const PC_PAGE = `<div class="settings-page" data-page="pc" hidden>
     <div class="card"><b>Ask the PC</b><small>Friday on the PC does it. What needs your permission is asked on the PC.</small>
       <div class="row"><input id="pc-ask" maxlength="1000" autocomplete="off" enterkeyhint="send" aria-label="Ask the PC" placeholder="Open YouTube on the PC"><button id="pc-ask-send" type="button">Send</button></div>
       <div id="pc-answers" class="muted" aria-live="polite"></div></div>
+    <div class="card"><b>Send a file to the PC</b><small>It goes to Downloads on the PC, in the Friday folder. In any other app you can also press Share, then Send to my PC.</small>
+      <div class="row"><button id="pc-file" type="button" class="primary">Choose a file</button></div></div>
     <div class="card"><b>Today's plan</b><div id="pc-plan"></div>
       <div class="row"><input id="pc-plan-time" type="time" aria-label="Time, if it has one" style="flex:0 0 7.5em"><input id="pc-plan-text" maxlength="500" autocomplete="off" aria-label="Add to today's plan" placeholder="Add to today"><button data-add="plan" type="button">Add</button></div></div>
     <div class="card"><b>Goals</b><small>Tick a goal on each day you did it.</small><div id="pc-goal"></div>
@@ -60,6 +62,7 @@ export function setupPc(bridge: PcBridge | undefined, notice: (text: string) => 
     $('pc-note').textContent = 'Connecting...'; bridge.pcConnect(code);
   };
   $('pc-leave').onclick = () => { if (confirm('Disconnect the PC? The plan, goals and notes stay on the PC.')) bridge?.pcConnect?.(''); };
+  $('pc-file').onclick = () => { if (bridge?.pcSendFile) bridge.pcSendFile(); else notice('A newer Friday app is needed.'); };
   const ask = () => { const box = $<HTMLInputElement>('pc-ask'); if (!box.value.trim()) return; if (bridge?.pcAsk?.(box.value)) box.value = ''; render(); };
   $('pc-ask-send').onclick = ask; $('pc-ask').onkeydown = e => { if (e.key === 'Enter') ask(); };
   for (const b of document.querySelectorAll<HTMLButtonElement>('[data-page="pc"] [data-add]')) b.onclick = () => {
