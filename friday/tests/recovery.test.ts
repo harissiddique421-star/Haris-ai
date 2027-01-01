@@ -24,6 +24,10 @@ test('session ending and dropped calls reconnect, with a limit', () => {
   assert.equal(liveRecovery(drop(1006), { ...ok, reconnects: MAX_RECONNECTS }), 'none');
 });
 
+test('a sound format Google refuses during a call starts a clean connection', () => {
+  assert.equal(liveRecovery(drop(1007, 'during the call', 'Sample rate changed from previously 16000 to 8000, which is not supported. After the first audio input the sample rate must'), ok), 'reconnect');
+});
+
 test('no reconnect when hidden, or the key is refused', () => {
   assert.equal(liveRecovery(drop(1006), { ...ok, visible: false }), 'none');
   assert.equal(liveRecovery(drop(1007, 'while starting', 'API key not valid'), ok), 'none');

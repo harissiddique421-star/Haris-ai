@@ -57,7 +57,9 @@ export function liveRecovery(message: string, s: RecoveryState): Recovery {
   const brokenDuring = /^The Live audio connection (?:failed during the call|returned an unreadable message)/.test(message);
   // A reconnect that could not get through in time (slow network after a drop).
   const slowResume = s.resuming && /^(?:Live voice timed out while connecting|No internet connection)/.test(message);
-  const dropped = ending || brokenDuring || slowResume || (during && DROPPED.has(close!.code));
+  // Google refused the sound format in the middle of a call: a new connection starts clean.
+  const badAudio = during && close!.code === 1007 && /sample rate/i.test(close!.reason);
+  const dropped = ending || brokenDuring || slowResume || badAudio || (during && DROPPED.has(close!.code));
   if (!s.visible || s.reconnects >= MAX_RECONNECTS) return 'none';
   if (!s.online) return dropped ? 'wait_online' : 'none';
   if (dropped) return 'reconnect';

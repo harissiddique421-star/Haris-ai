@@ -2,7 +2,7 @@
  * The Live call on a slow or unsteady network. Raw microphone audio needs about 350 kbit/s of upload, all the time.
  * When the link cannot carry that, the sound waits in a queue and FRIDAY hears (and answers) everything late. So:
  *  - silence is not sent: after the user's turn only a short tail goes out, then the stream is paused (see LiveTransport);
- *  - on a weak link the voice goes out at 8 kHz, half the data;
+ *  - on a weak link a new conversation sends the voice at 8 kHz, half the data;
  *  - what the user said is kept until FRIDAY answers, so a dropped or frozen connection can say it again to Google.
  */
 
@@ -22,7 +22,6 @@ export class HalfRate {
   private tail = new Float32Array(HalfRate.TAPS.length - 1);
   /** An odd chunk leaves one sample of the pair for the next chunk. */
   private phase = 0;
-  reset() { this.tail.fill(0); this.phase = 0; }
   process(b64: string): string {
     const raw = atob(b64), n = raw.length >> 1, taps = HalfRate.TAPS, keep = taps.length - 1;
     const x = new Float32Array(keep + n); x.set(this.tail);

@@ -657,7 +657,7 @@ Logic: `PcWire.java` (checked by `PcWireCheck`, and against the PC's own code by
 
 - **Model:** `gemini-4-live` in its fast default mode (no `thinkingLevel`). Saved 3.8 and 2.5 models move to it once; a typed model stays.
 - **Less upload:** microphone silence is no longer streamed. After a turn about 0.9 s of quiet goes out, then `audioStreamEnd`, and the stream pauses until the user talks. One short silent piece every 40 s keeps Google's 120 s idle limit away, also while muted.
-- **Weak link** (the browser's network hint, upload backlog, or more than 3.5 s without a sign of life after a turn): the next turns go at 8 kHz, half the data, and camera or screen pictures wait for speech.
+- **Weak link** (the browser's network hint, upload backlog, or more than 3.5 s without a sign of life after a turn): camera or screen pictures wait for speech, and the next new call sends 8 kHz, half the data. One conversation keeps one rate, also when it is resumed: Google ends the call with code 1007 when it changes (rc.79 did that, fixed in rc.80).
 - **Frozen connection:** no upload progress for 7 s, or no answer 10 s after a real turn (at most once in 3 minutes), replaces the connection. The user's unanswered words (up to 20 s, memory only) are sent again on the new one.
 - **Playback:** after a gap inside a reply the next piece waits longer (0.35 to 1.2 s), and this goes back to 0.15 s.
 
