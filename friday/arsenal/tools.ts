@@ -19,6 +19,7 @@ const exists = (f: string) => fs.existsSync(f);
 // eslint-disable-next-line no-control-regex
 const plain = (s: string) => s.replace(/\x1b\[[0-9;?]*[A-Za-z]/g, ""); // some tools colour the middle of their version line
 const last = (s: string) => { const l = s.trim().split(/\r?\n/).pop()?.trim(); return l ? ` It said: ${redactText(l, 200)}` : ""; };
+const pack = (g: Extract<Get, { id: string }>) => g.from ? `https://github.com/${g.from.repo}/archive/refs/tags/${g.from.tag}.tar.gz` : g.id;
 
 export class ToolManager {
   private info = new Map<string, ToolInfo>(); private busy = new Map<string, AbortController>(); private readonly run: Run; private readonly net: typeof fetch; private readonly find: typeof findExe;
@@ -77,7 +78,7 @@ export class ToolManager {
     const g = this.way(t), base = { tool: t.name, from: t.site, admin: false, commands: [] as string[], by: "", does: "" };
     if (t.use === "own" || t.use === "service" || !t.os.includes(OS) || !g) return { ...base, by: "hand", does: t.note ?? "Get it from the maker's page.", hand: t.note ?? "Get it from the maker's page." };
     if (g.by === "release") return { ...base, by: "release", does: `Downloads the newest official release from GitHub, compares it with the maker's checksum list and unpacks it into FRIDAY's own folder.`, commands: [`https://github.com/${g.repo}/releases/latest`, g.files[OS]!, this.bin(t)] };
-    if (g.by === "pip") { const py = this.python(); return { ...base, by: "pip", does: `Makes a closed Python folder for this tool only and installs it there from ${g.repo ? "the newest release of the maker on GitHub" : "PyPI"}.`, from: g.repo ? `https://github.com/${g.repo}/releases/latest` : `https://pypi.org/project/${g.id}/`, commands: [`${py || "python"} -m venv ${this.venv(t)}`, `python -m pip install ${g.repo ? `https://github.com/${g.repo} (newest release)` : g.id}`], ...(py ? {} : { hand: "Python is missing. Install Python from python.org first." }) }; }
+    if (g.by === "pip") { const py = this.python(); return { ...base, by: "pip", does: `Makes a closed Python folder for this tool only and installs it there from ${g.from ? `release ${g.from.tag} of the maker on GitHub` : "PyPI"}.`, from: g.from ? `https://github.com/${g.from.repo}/releases/tag/${g.from.tag}` : `https://pypi.org/project/${g.id}/`, commands: [`${py || "python"} -m venv ${this.venv(t)}`, `python -m pip install ${pack(g)}`], ...(py ? {} : { hand: "Python is missing. Install Python from python.org first." }) }; }
     if (g.by === "winget") return { ...base, by: "winget", does: "Installs it with Windows' own package manager. Windows may ask you for administrator rights.", admin: Boolean(t.admin), from: `winget: ${g.id}`, commands: [`winget ${this.winget("install", g.id).join(" ")}`], ...(this.find(["winget"]) ? {} : { hand: `winget is missing on this PC. Get ${t.name} from ${t.site}.` }) };
     if (g.by === "brew") return { ...base, by: "brew", does: "Installs it with Homebrew.", commands: [`brew install ${g.id}`], ...(this.find(["brew"]) ? {} : { hand: "Homebrew is missing on this Mac." }) };
     const root = process.getuid?.() === 0; return { ...base, by: "apt", admin: true, does: "Installs it with the system's package manager.", commands: [`${root ? "" : "sudo -n "}apt-get install -y ${g.id}`] };
@@ -96,7 +97,7 @@ export class ToolManager {
       if (!await approve(plan)) { this.busy.delete(id); return this.set(id, { ...before, why: "You did not allow it." }); }
       this.set(id, { state: "INSTALLING" }); await fsp.mkdir(this.deps.dir, { recursive: true });
       if (g.by === "release") await this.release(t, g, say, ctl.signal, go);
-      else if (g.by === "pip") { const dir = this.venv(t), py = path.join(dir, OS === "win" ? "Scripts\\python.exe" : "bin/python"); if (!exists(py)) must(await go(this.python(), ["-m", "venv", dir]), "Making the Python folder"); must(await go(py, ["-m", "pip", "install", "--no-input", "--disable-pip-version-check", ...(update ? ["--upgrade"] : []), g.repo ? `https://github.com/${g.repo}/archive/refs/tags/${encodeURIComponent(await this.tag(g.repo, ctl.signal))}.tar.gz` : g.id]), "pip"); }
+      else if (g.by === "pip") { const dir = this.venv(t), py = path.join(dir, OS === "win" ? "Scripts\\python.exe" : "bin/python"); if (!exists(py)) must(await go(this.python(), ["-m", "venv", dir]), "Making the Python folder"); must(await go(py, ["-m", "pip", "install", "--no-input", "--disable-pip-version-check", ...(update ? ["--upgrade"] : []), pack(g)]), "pip"); }
       else if (g.by === "winget") { const r = await go(this.find(["winget"]), this.winget(update ? "upgrade" : "install", g.id)); if (r.exit !== 0 && !this.locate(t)) must(r, "winget"); }
       else if (g.by === "brew") must(await go(this.find(["brew"]), [update ? "upgrade" : "install", g.id]), "brew");
       else { const root = process.getuid?.() === 0, exe = this.find([root ? "apt-get" : "sudo"]); if (!exe) throw new Error(`Run this yourself in a terminal: sudo apt-get install ${g.id}`); const r = await go(exe, [...(root ? [] : ["-n", "apt-get"]), "install", "-y", g.id], 900_000, { DEBIAN_FRONTEND: "noninteractive" }); if (r.exit !== 0 && !root && /password/i.test(r.err)) throw new Error(`Administrator rights are needed. Run this yourself: sudo apt-get install ${g.id}`); must(r, "apt-get"); }
@@ -126,7 +127,7 @@ export class ToolManager {
   /** Looks whether the maker has something newer. Nothing is changed. */
   async updates(ids = TOOLS.map((t) => t.id)) {
     await Promise.all(ids.map(async (id) => { const t = toolOf(id)!, now = this.info.get(id); if (!now?.version || now.version === "own build") return; const g = this.way(t); let latest = "";
-      try { if (g?.by === "release" || g?.by === "pip" && g.repo) latest = (await this.tag(g.repo!)).replace(/^v/, ""); else if (g?.by === "pip") latest = String(((await (await this.net(`https://pypi.org/pypi/${g.id}/json`)).json()) as { info: { version: string } }).info.version); } catch { return; }
+      try { if (g?.by === "release") latest = (await this.tag(g.repo)).replace(/^v/, ""); else if (g?.by === "pip" && !g.from) latest = String(((await (await this.net(`https://pypi.org/pypi/${g.id}/json`)).json()) as { info: { version: string } }).info.version); } catch { return; }
       if (latest && /^\d/.test(latest)) this.set(id, { latest, state: latest === now.version ? "INSTALLED" : "UPDATE_AVAILABLE" }); }));
     return this.list();
   }

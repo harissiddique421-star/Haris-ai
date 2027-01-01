@@ -65,7 +65,7 @@ Not proven on a real run yet, only on saved examples: Subfinder, DNSRecon and Pr
 
 - One scan runs at a time; others wait. Inside a scan up to four checks run at once, depending on memory and processor.
 - Nikto keeps to the speed limit of the target and stops after 10 minutes. With a limit below about 10 requests a second it does not finish, and the report says so.
-- DNSRecon comes from its maker's GitHub release and needs Python 3.12 or newer. The package of Ubuntu 26.04 does not start.
+- DNSRecon comes from its maker's GitHub release 1.6.3 and needs Python 3.12 or newer; later releases need Python 3.14. The package of Ubuntu 26.04 does not start.
 - Nikto, testssl.sh, DNSRecon and Lynis have no native Windows version. FRIDAY's own checks cover the basics there.
 - The practice lab is OWASP Juice Shop in Docker, reachable from this PC only. crAPI is listed but started by hand.
 - Country or city of an address is not shown, because there is no reliable source for it here.
