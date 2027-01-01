@@ -44,7 +44,12 @@ test('"this file" is the one copied or marked in File Explorer', { skip: process
   const d = fs.realpathSync.native(temp()), copied = path.join(d, 'copied بل.txt'), marked = path.join(d, 'marked file.txt'); fs.writeFileSync(copied, '1'); fs.writeFileSync(marked, '2');
   execFileSync('powershell.exe', ['-NoProfile', '-STA', '-Command', 'Set-Clipboard -LiteralPath $env:COPIED'], { env: { ...process.env, COPIED: copied } });
   assert.deepEqual(await selectedFiles(), [[copied]]);
-  execFileSync('powershell.exe', ['-NoProfile', '-Command', `Start-Process explorer.exe -ArgumentList '/select,"${marked}"'`]);
-  let got: string[][] = []; for (let n = 0; n < 15 && got[0]?.[0] !== marked; n++) { await new Promise(r => setTimeout(r, 1000)); got = await selectedFiles(); }
-  assert.deepEqual(got, [[marked]]);
+  const ps = (c: string) => execFileSync('powershell.exe', ['-NoProfile', '-STA', '-Command', c], { env: { ...process.env, DIR: d, MARKED: marked }, encoding: 'utf8' });
+  ps('(New-Object -ComObject Shell.Application).Open($env:DIR)');
+  let got: string[][] = [];
+  for (let n = 0; n < 12 && got[0]?.[0] !== marked; n++) {
+    await new Promise(r => setTimeout(r, 1000)); ps('foreach($w in @((New-Object -ComObject Shell.Application).Windows())){$i=$w.Document.Folder.ParseName((Split-Path $env:MARKED -Leaf));if($i){$w.Document.SelectItem($i,29)}}'); got = await selectedFiles();
+  }
+  const seen = got[0]?.[0] === marked ? '' : ps('$s=New-Object -ComObject Shell.Application;"windows: $($s.Windows().Count)";foreach($w in $s.Windows()){"$($w.FullName) $($w.LocationURL) $($w.Document.SelectedItems().Count)"};$h=0;try{$d=$s.Windows().FindWindowSW(0,0,8,[ref]$h,1);"desktop: $($d.Document.Folder.Title)"}catch{"desktop: $_"};Get-Process explorer|%{"explorer $($_.SessionId) $($_.Id)"};"me $((Get-Process -Id $PID).SessionId)"');
+  assert.deepEqual(got, [[marked]], seen);
 });
