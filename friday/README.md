@@ -24,6 +24,12 @@ core. Every job (a website, a timer, a chart, a question, a longer task) opens i
 see [Android](android/README.md). "Send this file to my phone" sends the file marked in its folder; the phone sends files back
 with Share > Send to my PC. The installer comes from the "Build Friday for Windows" workflow. Code: `src/golden/`, `link/`.
 
+### Missions (Zero Gravity)
+
+"Build a complete professional website for my bakery" or "start a mission: ..." lets several agents plan, make, check and repair one
+result in `Documents/FRIDAY Missions`. They ask before they delete, run or install anything. The phone can start, follow and stop them,
+and makes small ones itself. See [Zero Gravity](docs/ZERO_GRAVITY.md). Code: `mission/`.
+
 ## Workspace contract
 
 The repository is intentionally split into two top-level areas:

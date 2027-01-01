@@ -31,6 +31,8 @@ export interface RouteRequirements {
   vision?: boolean;
   tools?: boolean;
   structuredOutput?: boolean;
+  /** Needs live Google Search, which only Gemini models have. */
+  webSearch?: boolean;
   /** 0..1 estimate of task difficulty; high values prefer deep models in AUTO. */
   complexity?: number;
   /** Force a specific model for this call (e.g. the UI's "test model" button). */
@@ -133,6 +135,7 @@ export class ModelRouter {
     if (task === "live_voice") return caps.liveAudio;
     if (caps.embedding || caps.liveAudio) return false;
     if ((requirements.vision || task === "vision" || task === "grounding") && !caps.vision) return false;
+    if (requirements.webSearch && model.apiType !== "gemini") return false;
     if (requirements.tools && !caps.tools) return false;
     if (requirements.structuredOutput && !caps.structuredOutput) return false;
     return true;
@@ -171,6 +174,7 @@ export class ModelRouter {
       vision: options.vision || request.messages.some((message) => message.parts.some((part) => part.type === "image")),
       structuredOutput: options.structuredOutput || Boolean(request.responseSchema),
       tools: options.tools || Boolean(request.tools?.length),
+      webSearch: options.webSearch || Boolean(request.webSearch),
     };
     // Order by readiness BEFORE trimming: models whose quota is exhausted or
     // that are cooling down after overload go last (or are dropped), so a

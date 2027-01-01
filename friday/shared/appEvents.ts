@@ -23,6 +23,7 @@ export type AppEventType =
   | "character.cue"
   | "character.command"
   | "tab.open"
+  | "mission.event"
   | "autonomy.stopped"
   | "dnd.changed"
   | "speech.say"

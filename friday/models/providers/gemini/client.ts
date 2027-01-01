@@ -165,6 +165,7 @@ export class GeminiProvider implements ModelProvider {
         },
       };
     }
+    if (request.webSearch) config.tools = [{ googleSearch: {} }];
     const level = request.reasoning && request.reasoning !== "off"
       ? request.reasoning
       : request.reasoning === "off" ? "minimal" : String(model.options?.thinkingLevel || "");
@@ -200,10 +201,12 @@ export class GeminiProvider implements ModelProvider {
     } else if (!text.trim() && toolCalls.length === 0) {
       throw new ModelError("INVALID_RESPONSE", `Empty model response (finish: ${finishReason}).`, { modelId: model.id, retryable: true });
     }
+    const sources = request.webSearch ? (candidate?.groundingMetadata?.groundingChunks || []).flatMap(({ web }) => web?.uri?.startsWith("https://") ? [{ title: web.title || web.uri, url: web.uri }] : []) : undefined;
     return {
       text,
       toolCalls,
       json,
+      ...(sources ? { sources } : {}),
       usage: usageOf(response) || { inputTokens: 0, outputTokens: 0, reasoningTokens: 0 },
       finishReason,
       modelId: model.id,

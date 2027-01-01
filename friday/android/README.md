@@ -652,3 +652,13 @@ FRIDAY on the phone and FRIDAY on the owner's Windows PC work together on the ho
 - **Private:** the code carries a one-time secret, both sides agree on a key with ECDH, and every message is AES-256-GCM. The key is kept with the Android Keystore. No internet server is involved.
 
 Logic: `PcWire.java` (checked by `PcWireCheck`, and against the PC's own code by `tests/phoneWire.test.ts`); Android side: `PcLink.java`; screen: `src/mobile/pc.ts`; PC side: `link/`.
+
+## Missions (rc.75)
+
+Settings > Missions: several agents plan, make and check one page or text on the phone, or on the connected PC.
+
+- **On the phone:** the same Mission Control as on the PC (`mission/`), in the app's page. Needs the Gemini key. Its files stay inside the app until Save and open puts them in Downloads/FRIDAY (Android 10+). No commands, no other apps. It works while FRIDAY is open; after an interruption press Continue.
+- **On the PC:** start, follow, answer yes or no, stop and continue over the sealed Wi-Fi link (`missionActs` and `missions` in `PcLink`). The PC must have a FRIDAY with missions.
+- **By voice:** action `start_mission`; for the PC, `ask_pc` with "start a mission: ...".
+
+Logic: `src/mobile/mission.ts`, `MissionPhone.java`, checked by `tests/missionPhone.test.ts`. More: `docs/ZERO_GRAVITY.md`.

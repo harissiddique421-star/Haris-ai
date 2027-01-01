@@ -49,6 +49,8 @@ jobs:
           npx tsc --noEmit
           if ($LASTEXITCODE) { exit 1 }
           npm run test:golden
+          if ($LASTEXITCODE) { exit 1 }
+          npm run test:mission
       - name: Build the helper that controls Windows
         run: npm run build:agent
       - name: Build the installer

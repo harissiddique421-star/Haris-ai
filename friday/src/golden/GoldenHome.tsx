@@ -11,14 +11,15 @@ import './golden.css';
 import type { DayItem } from '../../link/dayStore';
 import { api, type TaskView } from '../lib/appApi';
 import type { LiveState } from '../lib/audio';
+import type { MissionView } from '../../mission/types';
 import { price } from '../mobile/trading/market';
 import { NeuronWeb, WakeCore } from './canvas';
 import { cap, readOrder, VIEWS, voiceTab, type NewTab, type PhoneKind } from './commands';
 import { tone, type Tone } from './tone';
-import { candles, dayOf, send, thisWeek, todayPlan, useHub } from './useHub';
-import { BUSY_TASK, ChartWork, marketOf, Steps, TaskWork, taskEnd, FileWork, TimerWork, WebWork } from './Work';
+import { busyMission, candles, dayOf, send, thisWeek, todayPlan, useHub } from './useHub';
+import { BUSY_TASK, ChartWork, marketOf, Steps, TaskWork, taskEnd, FileWork, MissionWork, TimerWork, WebWork } from './Work';
 
-type Tab = { id: number; kind: NewTab['kind'] | 'task' | 'file'; fileId?: string; title: string; steps: string[]; busy: boolean; url?: string; minutes?: number; market?: string; text?: string; taskId?: string; dueAt?: number; utility?: string; failed?: boolean };
+type Tab = { id: number; kind: NewTab['kind'] | 'task' | 'file' | 'mission'; fileId?: string; missionId?: string; title: string; steps: string[]; busy: boolean; url?: string; minutes?: number; market?: string; text?: string; taskId?: string; dueAt?: number; utility?: string; failed?: boolean };
 const TITLES = ["Today's plan", 'Your phone', 'Memory', 'This week', 'This computer', 'Trading'], MAX_TABS = 8;
 const ICONS = ['M4 5h16v16H4zM4 10h16M8 3v4M16 3v4', 'M7 2.5h10v19H7zM10.5 18.5h3', 'M12 6.5C10 5 6.5 4.5 3 5v13.5c3.5-.5 7 0 9 1.5 2-1.5 5.5-2 9-1.5V5c-3.5-.5-7 0-9 1.5z', 'M5 21V4h13l-3 4.5 3 4.5H5', 'M3 4h18v12H3zM8 20h8M12 16v4', 'M4 20v-6h3v6zM10.5 20v-10h3v10zM17 20V5h3v15z'];
 const PLACES = ICONS.map((_, i) => { const r = (-90 + i * 60) * Math.PI / 180; return { left: `${50 + 42 * Math.cos(r)}%`, top: `${50 + 42 * Math.sin(r)}%` }; });
@@ -79,7 +80,7 @@ export function GoldenHome(p: GoldenHomeProps) {
   const patch = useCallback((id: number, f: (t: Tab) => Partial<Tab>) => setTabs(all => all.map(t => t.id === id ? { ...t, ...f(t) } : t)), []);
   const addStep = useCallback((id: number, text: string) => patch(id, t => t.steps.includes(text) ? {} : { steps: [...t.steps, text] }), [patch]);
   const finish = useCallback((id: number, ok = true) => { const t = live.current.tabs.find(x => x.id === id); if (t?.busy) sound('done'); patch(id, () => ({ busy: false, failed: !ok })); }, [patch, sound]);
-  const openTab = useCallback((tab: NewTab | { kind: 'task'; title: string; taskId: string } | { kind: 'file'; title: string; fileId: string }): number => {
+  const openTab = useCallback((tab: NewTab | { kind: 'task'; title: string; taskId: string } | { kind: 'file'; title: string; fileId: string } | { kind: 'mission'; title: string; missionId: string }): number => {
     const id = nextId.current++, base: Tab = { ...tab, id, steps: [], busy: true };
     // The oldest finished tab gives way; work that is still going keeps its tab.
     setTabs(all => { const drop = all.length >= MAX_TABS ? all.find(t => !t.busy || t.kind === 'web')?.id : undefined; return [...all.filter(t => t.id !== drop), base]; });
@@ -88,6 +89,7 @@ export function GoldenHome(p: GoldenHomeProps) {
     else if (tab.kind === 'paper') { addStep(id, 'Written'); patch(id, () => ({ busy: false })); speak(`${tab.title} is ready in its own tab.`); }
     else if (tab.kind === 'chart') speak(`Checking ${marketOf(tab.market).market?.label ?? tab.market} now.`);
     else if (tab.kind === 'file') { /* the effect that follows files speaks */ }
+    else if (tab.kind === 'mission') speak('The agents are starting. Watch every step here.');
     else if (tab.kind === 'task') speak('I opened a tab for this work, so you can watch every step.');
     else if (tab.kind === 'timer') {
       // A timer set by voice already runs; this tab only follows it.
@@ -109,6 +111,7 @@ export function GoldenHome(p: GoldenHomeProps) {
   const shut = useCallback((id: number) => {
     const t = live.current.tabs.find(x => x.id === id), rest = live.current.tabs.filter(x => x.id !== id); sound('shut'); aborts.current.get(id)?.abort();
     if (t?.kind === 'timer' && t.utility && t.busy) void send(`/api/utilities/${t.utility}`, undefined, undefined, 'DELETE').catch(() => {});
+    if (t?.missionId && t.busy) { void send(`/api/missions/${t.missionId}/cancel`, {}).catch(() => {}); speak('I stopped that mission. Finished files are kept.'); }
     if (t?.taskId) { seen.current.add(t.taskId); const task = live.current.tasks[t.taskId]; if (BUSY_TASK(task)) { void api.taskAction(t.taskId, 'stop').catch(() => {}); speak('I stopped that work.'); } }
     setTabs(rest); if (live.current.active === id) setActive(rest[rest.length - 1]?.id ?? 0);
   }, [sound, speak]);
@@ -133,6 +136,20 @@ export function GoldenHome(p: GoldenHomeProps) {
       openTab({ kind: 'file', title: f.name.length > 42 ? `${f.name.slice(0, 40)}…` : f.name, fileId: f.id }); speak(f.way === 'to-pc' ? `${f.name} is coming from your phone.` : `Sending ${f.name} to your phone.`);
     }
   }, [phone?.files, tabs, openTab, finish, speak]);
+
+  // A mission, whoever started it: typed here, by voice or from the phone.
+  useEffect(() => {
+    for (const m of data?.missions ?? []) {
+      const mine = tabs.find(t => t.missionId === m.id), busy = busyMission(m);
+      if (mine) { if (mine.busy && !busy) { speak(m.state === 'COMPLETED' ? 'The mission is finished and checked.' : m.state === 'CANCELLED' ? 'The mission stopped.' : 'The mission is not finished. The reason is in its tab.'); finish(mine.id, m.state === 'COMPLETED'); } else if (!mine.busy && busy) patch(mine.id, () => ({ busy: true, failed: false })); continue; }
+      if (!busy || seen.current.has(m.id)) continue; seen.current.add(m.id); showMission(m);
+    }
+  }, [data?.missions, tabs, finish, patch, speak]); // eslint-disable-line react-hooks/exhaustive-deps
+  const showMission = (m: MissionView) => { const t = live.current.tabs.find(x => x.missionId === m.id); if (t) { setActive(t.id); return; } const id = openTab({ kind: 'mission', title: cap(m.objective.length > 42 ? `${m.objective.slice(0, 40)}…` : m.objective), missionId: m.id }); if (!busyMission(m)) { patch(id, () => ({ busy: false, failed: m.state === 'FAILED' })); speak('Here is that mission.'); } };
+  const startMission = async (objective: string) => {
+    if (!objective) { show(4, 'What should the agents make? Write it under Missions.'); return; }
+    try { await send('/api/missions', { objective }); await refresh(); } catch (e) { speak(message(e)); }
+  };
 
   // ---- the clock, timers, this PC's battery and the small gold chart
   const fast = tabs.some(t => t.kind === 'timer' && t.busy) || !!phone?.code;
@@ -170,6 +187,7 @@ export function GoldenHome(p: GoldenHomeProps) {
   const run = (text: string) => {
     const o = readOrder(text); if (!o) return;
     if (o.do === 'show') show(o.view); else if (o.do === 'sleep') sleep(); else if (o.do === 'tab') openTab(o.tab);
+    else if (o.do === 'mission') void startMission(o.text);
     else if (o.do === 'file') void sendFiles({ text: o.text });
     else if (o.do === 'phone') { setActive(0); setView(1); void onPhone(o.kind, o.text, o.on); }
     else { setActive(0); setView(o.kind === 'note' ? 2 : 0); sound('open'); void save({ kind: o.kind, text: o.text, ...(o.kind === 'plan' ? { day: today, time: o.time } : {}) }, o.kind === 'note' ? 'I will remember that.' : `Added to today: ${o.text}.`); }
@@ -210,13 +228,17 @@ export function GoldenHome(p: GoldenHomeProps) {
           <div className="row">{btn('Ring my phone', () => void onPhone('ring'))}{btn('Stop ringing', () => void onPhone('stop_ring'))}{btn(torch ? 'Torch off' : 'Torch on', () => void onPhone('torch', '', !torch))}{btn('Disconnect', () => pair('/api/phone/unpair', 'Your phone is disconnected.'))}</div></> }),
     () => ({ sub: 'Things you asked me to remember', body: <>{notes.map(i => <div className="line" key={i.id}><span>{i.text}</span>{drop(i)}</div>)}<form className="field" onSubmit={e => { const t = take(e); if (t) void save({ kind: 'note', text: t }, 'I will remember that.'); }}><input name="t" aria-label="Something to remember" placeholder="Something to remember" autoComplete="off" /><button className="btn">Add</button></form><div className="row">{btn(`What Friday learned about you (${p.memories})`, p.onMemories)}{btn('Old talks', p.onHistory)}</div></> }),
     () => ({ sub: 'Press a goal to mark today', body: <>{goals.map(g => { const on = g.days.includes(today); return <div className="line" key={g.id}><button type="button" className="grow" aria-pressed={on} onClick={() => void save({ id: g.id, days: on ? g.days.filter(d => d !== today) : [...g.days, today] }, on ? `${g.text}: today is unmarked.` : `${g.text}: done for today.`)}><span>{g.text}</span>{week.map(d => <span key={d} className={g.days.includes(d) ? 'dot full' : 'dot'} />)}<b>{count(g)} of 7</b></button>{drop(g)}</div>; })}<form className="field" onSubmit={e => { const t = take(e); if (t) void save({ kind: 'goal', text: t }, `New goal: ${t}.`); }}><input name="t" aria-label="Add a goal" placeholder="Add a goal" autoComplete="off" /><button className="btn">Add</button></form></> }),
-    () => ({ sub: pc?.name || '', body: <>{pc && <><div className="line"><span>Processor</span><Meter v={pc.cpu} /><b>{pc.cpu}%</b></div><div className="line"><span>Memory</span><Meter v={pc.memory} /><b>{pc.memory}%</b></div>{battery !== null && <div className="line"><span>Battery</span><Meter v={battery} /><b>{battery}%</b></div>}<div className="line"><span>On for</span><b>{pc.uptime >= 86_400 ? `${Math.floor(pc.uptime / 86_400)} d ` : ''}{Math.floor(pc.uptime / 3600) % 24} h {Math.floor(pc.uptime / 60) % 60} min</b></div><div className="line"><span>Internet</span><b>{navigator.onLine ? 'Connected' : 'Not connected'}</b></div></>}<div className="row">{btn('Open YouTube', () => run('open youtube'))}{btn('Open Downloads', () => run('Open my Downloads folder'))}{btn('Free up memory', () => run('Which open programs use the most memory? Tell me, and close nothing.'))}</div></> }),
+    () => ({ sub: pc?.name || '', body: <>{pc && <><div className="line"><span>Processor</span><Meter v={pc.cpu} /><b>{pc.cpu}%</b></div><div className="line"><span>Memory</span><Meter v={pc.memory} /><b>{pc.memory}%</b></div>{battery !== null && <div className="line"><span>Battery</span><Meter v={battery} /><b>{battery}%</b></div>}<div className="line"><span>On for</span><b>{pc.uptime >= 86_400 ? `${Math.floor(pc.uptime / 86_400)} d ` : ''}{Math.floor(pc.uptime / 3600) % 24} h {Math.floor(pc.uptime / 60) % 60} min</b></div><div className="line"><span>Internet</span><b>{navigator.onLine ? 'Connected' : 'Not connected'}</b></div></>}<div className="row">{btn('Open YouTube', () => run('open youtube'))}{btn('Open Downloads', () => run('Open my Downloads folder'))}{btn('Free up memory', () => run('Which open programs use the most memory? Tell me, and close nothing.'))}</div>
+      <h3>Missions</h3><p className="soft">Several agents build it together and check it. They ask you before deleting, installing or running anything.</p>
+      <form className="field" onSubmit={e => { const t = take(e); if (t) void startMission(t); }}><input name="t" aria-label="What should the agents make?" placeholder="Like a website for my shop, with prices" autoComplete="off" maxLength={6000} /><button className="btn main">Start</button></form>
+      {(data?.missions ?? []).slice(0, 5).map(m => <div className="line" key={m.id}><button type="button" className="grow" onClick={() => showMission(m)}><span>{m.objective.length > 70 ? `${m.objective.slice(0, 68)}…` : m.objective}</span></button><b>{busyMission(m) ? `${m.progress}%` : m.state === 'COMPLETED' ? 'Finished' : m.state === 'FAILED' ? 'Not finished' : 'Stopped'}</b></div>)}</> }),
     () => ({ sub: 'Live prices. You always decide.', body: <>{gold && <div className="line"><span>Gold</span><b>{gold.price}</b></div>}<div className="row">{['Gold', 'Bitcoin', 'Ethereum', 'EUR/USD'].map(m => btn(m, () => openTab({ kind: 'chart', title: `${m} chart`, market: m })))}</div><form className="field" onSubmit={e => { const t = take(e); if (t) openTab({ kind: 'chart', title: `${cap(t)} chart`, market: t }); }}><input name="t" aria-label="Another market" placeholder="Another market, like Solana" autoComplete="off" /><button className="btn">Check</button></form></> }),
   ][view]();
 
   const inside = (t: Tab): ReactNode => {
     const task = t.taskId ? p.tasks[t.taskId] : undefined;
     if (t.kind === 'web') return <WebWork url={t.url!} onTitle={x => x && patch(t.id, () => ({ title: x.slice(0, 60) }))} onDone={() => patch(t.id, () => ({ busy: false, steps: [] }))} />;
+    const mission = t.missionId && data?.missions?.find(m => m.id === t.missionId); if (mission) return <MissionWork mission={mission} onAct={a => void send(`/api/missions/${mission.id}/${a}`, {}).then(() => refresh()).catch(e => speak(message(e)))} onOpen={file => void send(`/api/missions/${mission.id}/open`, { file }).catch(e => speak(message(e)))} />;
     const move = t.fileId && phone?.files.find(f => f.id === t.fileId); if (move) return <FileWork move={move} onShow={() => void send('/api/phone/file/show', { id: move.id }).catch(e => speak(message(e)))} />;
     if (t.kind === 'timer' && t.dueAt) return <TimerWork dueAt={t.dueAt} minutes={t.minutes!} now={now} />;
     if (t.kind === 'chart') return <ChartWork market={t.market!} onSay={speak} onStep={x => addStep(t.id, x)} onDone={ok => finish(t.id, ok)} />;
