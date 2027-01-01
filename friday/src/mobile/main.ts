@@ -1,6 +1,7 @@
 import { PC_MENU, PC_PAGE, setupPc } from './pc';
-import { missionGoal } from '../../mission/words';
+import { missionGoal, skillGoal } from '../../mission/words';
 import { MISSION_MENU, MISSION_PAGE, setupMissions } from './mission';
+import { ECHO_MENU, ECHO_PAGE, setupEcho } from './echo';
 import { AgenticSession } from './agentic';
 import { noteMatches, noteGroups, type Note } from './notes';
 import './mobile.css';
@@ -110,7 +111,7 @@ function runMobileAction(name: string, args: unknown): Promise<any> {
   if ((args as any)?.action === 'screen_share') return Promise.resolve(screenShareAction((args as any)?.on !== false));
   if (name === 'mobile_action' && (args as any)?.action === 'start_mission') {
     if (!bridge?.missionCall) return Promise.resolve({ status: 'unavailable', message: 'Missions require the updated Android app.' });
-    return missionPage.voice(args);
+    return ['learn', 'skills', 'use_skill'].includes(String((args as any).mission_command)) ? echoPage.voice(args) : missionPage.voice(args);
   }
   if (!bridge?.mobileAction) return Promise.resolve({ status: 'unavailable', message: 'Mobile actions require the updated Android app.' });
   const id = crypto.randomUUID();
@@ -359,7 +360,14 @@ function instantSoon() {
 }
 /** "Mission shuru karo, ..." always starts a mission, also when the model only talks about it. The model's own start within 20 seconds is the same one. */
 function missionHeard(text: string) {
-  const said = romanise(text); if (!/\bmission\b/i.test(said) || !bridge?.missionCall || missionPage.startedByVoice()) return;
+  const said = romanise(text), want = bridge?.missionCall ? skillGoal(said) : null;
+  if (want && want.length >= 4) {
+    setTimeout(() => {
+      if (echoPage.startedByVoice()) return;
+      void orchestrator.dispatch('mobile_action', { action: 'start_mission', mission_command: 'learn', mission_goal: want }).then(r => { orchestrator.phonePrompted(); voiceSend(`[Phone] The user asked for a new skill and the phone handled it: ${r?.message || r?.status} Do not start it again.`); });
+    }, 2500); return;
+  }
+  if (!/\bmission\b/i.test(said) || !bridge?.missionCall || missionPage.startedByVoice()) return;
   const goal = missionGoal(said); if (!goal || goal.length < 4) return;
   setTimeout(() => {
     if (missionPage.startedByVoice()) return;
@@ -531,7 +539,7 @@ app.innerHTML = `
   <dialog id="settings-panel" class="settings"><div class="settings-top"><button id="settings-back" class="icon-button" aria-label="Back">←</button><h2 id="settings-title">Settings</h2><form method="dialog"><button class="icon-button" aria-label="Close settings">×</button></form></div>
     <div class="settings-page" data-page="menu">
       <p class="group">ACCOUNT</p><div class="menu"><button data-go="personal"><b>Personal</b><small>Your name, Gemini key, models, language</small></button></div>
-      <p class="group">ASSISTANT</p><div class="menu"><button data-go="assistant"><b>FRIDAY</b><small>Persona and voice</small></button><button data-go="outfit"><b>Haris ka libas</b><small>Dress badlo: casual, desi kurti aur baqi</small></button><button data-go="memory"><b>Memory</b><small>What FRIDAY remembers about you</small></button><button data-go="selfdev"><b>FRIDAY Evolution</b><small>Health, self-healing, error history, improvement ideas and approvals</small></button>${PC_MENU}${MISSION_MENU}</div>
+      <p class="group">ASSISTANT</p><div class="menu"><button data-go="assistant"><b>FRIDAY</b><small>Persona and voice</small></button><button data-go="outfit"><b>Haris ka libas</b><small>Dress badlo: casual, desi kurti aur baqi</small></button><button data-go="memory"><b>Memory</b><small>What FRIDAY remembers about you</small></button><button data-go="selfdev"><b>FRIDAY Evolution</b><small>Health, self-healing, error history, improvement ideas and approvals</small></button>${PC_MENU}${MISSION_MENU}${ECHO_MENU}</div>
       <p class="group">SAFETY AND ACCESS</p><div class="menu"><button data-go="permissions"><b>Permissions</b><small>Grant the access FRIDAY's features need</small></button><button data-go="security"><b>Security</b><small>FRIDAY Pattern, fingerprint or phone lock</small></button><button data-go="protect"><b>Phone protection</b><small>Find my lost phone by SMS, spam / fraud call warning</small></button></div>
       <p class="group">SYSTEM</p><div class="menu"><button data-go="command"><b>Command Center</b><small>Health of every part, module switches, recent activity</small></button><button data-go="advanced"><b>Advanced</b><small>Graphics, read aloud, history, diagnostics</small></button></div>
     </div>
@@ -703,6 +711,7 @@ app.innerHTML = `
     </div>
     ${PC_PAGE}
     ${MISSION_PAGE}
+    ${ECHO_PAGE}
     <div class="settings-page" data-page="advanced" hidden>
       <label>Graphics<select id="quality"><option value="low">Low · save battery</option><option value="balanced">Medium · balanced</option><option value="high">High · sharper</option></select></label>
       <label class="check"><input id="spoken" type="checkbox"> Read text replies with Android voice</label>
@@ -1021,7 +1030,7 @@ function renderProtect(data?: any, message?: string) {
   }
   if (!(s.blocked || []).length) { const li = document.createElement('li'); li.className = 'muted'; li.textContent = 'None'; list.append(li); }
 }
-const pageTitles: Record<string, string> = { menu: 'Settings', personal: 'Personal', assistant: 'FRIDAY', memory: 'Memory', permissions: 'Permissions', security: 'Security', protect: 'Phone protection', advanced: 'Advanced', pc: 'PC', missions: 'Missions', selfdev: 'FRIDAY Evolution' };
+const pageTitles: Record<string, string> = { menu: 'Settings', personal: 'Personal', assistant: 'FRIDAY', memory: 'Memory', permissions: 'Permissions', security: 'Security', protect: 'Phone protection', advanced: 'Advanced', pc: 'PC', missions: 'Missions', echo: 'Echo', selfdev: 'FRIDAY Evolution' };
 function settingsPage(page: string) {
   for (const section of document.querySelectorAll<HTMLElement>('.settings-page')) section.hidden = section.dataset.page !== page;
   el('settings-title').textContent = pageTitles[page] || 'Settings'; el('settings-back').toggleAttribute('hidden', page === 'menu');
@@ -1404,7 +1413,7 @@ window.MyraaEvents = event => {
     else if (liveSession && liveSession.getState() !== 'disconnected') { orchestrator.phonePrompted(); liveSession.sendText(m.say); }
     return;
   }
-  if (event.type === 'pc') { pcPage.event(event); missionPage.render(); return; }
+  if (event.type === 'pc') { pcPage.event(event); missionPage.render(); echoPage.heard(); return; }
   if (event.type === 'mission') { missionPage.event(event); return; }
   if (event.type === 'survey') { renderSurvey(event.ok ? '' : String(event.message || '')); return; }
   if (event.type === 'research-done') {
@@ -1551,6 +1560,14 @@ function send() {
   const mobile = parseMobileAction(text);
   if (mobile) { input.value = ''; append('user', text); void runTyped(mobile); showView('chat'); return; }
   // Typed "start a mission: ..." or "build a website for ...": the agents do it on this phone, in or out of a call.
+  // "Learn to ..." and "make a skill that ...": ECHO makes and tests it on this phone.
+  const want = bridge?.missionCall ? skillGoal(text) : null;
+  if (want !== null) {
+    input.value = ''; append('user', text); showView('chat');
+    if (want.length < 4) append('model', 'What should the skill do? Write it like this: learn to work out the profit from cost and sale price.');
+    else void echoPage.learn(want).then(() => { append('model', 'Echo started. It is not learned yet. You can follow it here.'); void openSettingsPage('echo'); setTimeout(() => echoPage.render(), 50); }, e => notice(e instanceof Error ? e.message : String(e)));
+    return;
+  }
   const goal = bridge?.missionCall ? missionGoal(text) : null;
   if (goal !== null) {
     input.value = ''; append('user', text); showView('chat');
@@ -1782,7 +1799,7 @@ function renderOutfits() {
     return b;
   }));
 }
-for (const button of document.querySelectorAll<HTMLButtonElement>('[data-go]')) button.onclick = async () => { if (button.dataset.go === 'outfit') renderOutfits(); if (button.dataset.go === 'pc') pcPage.render(); if (button.dataset.go === 'missions') missionPage.render(); if (button.dataset.go === 'memory' && !(await unlockFor('memory'))) return; if (button.dataset.go === 'security') renderSecurity(); if (button.dataset.go === 'command') renderCommandCenter(); settingsPage(button.dataset.go!); };
+for (const button of document.querySelectorAll<HTMLButtonElement>('[data-go]')) button.onclick = async () => { if (button.dataset.go === 'outfit') renderOutfits(); if (button.dataset.go === 'pc') pcPage.render(); if (button.dataset.go === 'missions') missionPage.render(); if (button.dataset.go === 'echo') setTimeout(() => echoPage.render()); if (button.dataset.go === 'memory' && !(await unlockFor('memory'))) return; if (button.dataset.go === 'security') renderSecurity(); if (button.dataset.go === 'command') renderCommandCenter(); settingsPage(button.dataset.go!); };
 el('finder-on').onchange = () => { const r = protectCall({ enabled: el<HTMLInputElement>('finder-on').checked }); if (r) renderProtect(r, r.ok ? undefined : r.message); if (r?.message) notice(r.message); };
 el('finder-save').onclick = () => { const code = el<HTMLInputElement>('finder-code').value.trim(); let r = protectCall({ code }); if (r?.ok && !r.finder?.enabled) r = protectCall({ enabled: true }) || r; if (r) { if (r.ok) el<HTMLInputElement>('finder-code').value = ''; renderProtect(r, r.ok ? undefined : r.message); notice(r.ok ? `Saved. To find this phone, send "FRIDAY dhoondo ${code}" by SMS from another phone.` : r.message); } };
 el('finder-test').onclick = () => { const r = protectCall({ test: true }); if (r?.message) notice(r.message); };
@@ -1908,6 +1925,10 @@ const missionPage = setupMissions(bridge, notice, document.querySelector<HTMLEle
   say: text => { if (agentSession?.active() || liveActive()) { orchestrator.phonePrompted(); voiceSend(`[Phone] ${text}`); } },
   // Over the running call, without ending it. A Settings page behind the owner's pattern stays closed.
   show: () => { const p = patternState(); if (p?.set && p.enabled && !p.unlocked && (p.protect.includes('settings') || p.protect.includes('app'))) return; void openSettingsPage('missions'); },
+});
+const echoPage = setupEcho(bridge, notice, document.querySelector<HTMLElement>('[data-page="echo"]')!, missionPage.missions, missionPage.loaded, {
+  say: text => { if (agentSession?.active() || liveActive()) { orchestrator.phonePrompted(); voiceSend(`[Phone] ${text}`); } },
+  show: () => { const p = patternState(); if (p?.set && p.enabled && !p.unlocked && (p.protect.includes('settings') || p.protect.includes('app'))) return; void openSettingsPage('echo'); setTimeout(() => echoPage.render(), 50); },
 });
 function renderSurvey(problem = '') {
   let s: any = {}; try { s = JSON.parse(bridge?.surveyState?.() || '{}'); } catch { /* old app */ }

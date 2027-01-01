@@ -1,6 +1,6 @@
 /** What the owner's words mean on the golden home: a dashboard, something for the phone, or work that opens its own tab. */
 import { fileToPhone } from '../../link/fileWords';
-import { missionGoal } from '../../mission/words';
+import { missionGoal, skillGoal } from '../../mission/words';
 
 export type PhoneKind = 'ring' | 'call' | 'open_app' | 'play_youtube' | 'torch';
 export type NewTab =
@@ -16,6 +16,8 @@ export type Order =
   | { do: 'file'; text: string }
   /** Several agents build one result; an empty text means the goal is still to be asked. */
   | { do: 'mission'; text: string }
+  /** Echo's page, and what Friday should learn when that was said. */
+  | { do: 'echo'; text: string }
   | { do: 'save'; kind: 'note' | 'plan'; text: string; time: string }
   | { do: 'tab'; tab: NewTab };
 
@@ -52,6 +54,8 @@ export function readOrder(raw: string): Order | null {
   if (/^(?:show |open )?(?:my )?(?:notes|memory)$/.test(q)) return { do: 'show', view: 2 };
   if (/^(?:show )?my phone$/.test(q)) return { do: 'show', view: 1 };
   if (/^(?:where(?:'s| is)|find|ring) my phone$|^(?:mera )?phone (?:kahan|kidhar) hai$|^(?:mera )?phone (?:dhoondo|bajao)$/.test(q)) return { do: 'phone', kind: 'ring', text: '', on: true };
+  if (/^(?:show |open )?(?:me )?(?:my |the )?(?:echo|skills|friday'?s skills)(?: kholo| dikhao)?$/.test(q)) return { do: 'echo', text: '' };
+  const want = skillGoal(raw); if (want !== null) return { do: 'echo', text: want.length < 4 ? '' : want };
   const goal = missionGoal(raw); if (goal !== null) return { do: 'mission', text: goal };
   const file = fileToPhone(text); if (file !== null) return { do: 'file', text: file };
   if ((m = q.match(/^(?:turn |switch )?(?:the |my )?(?:phone(?:'s)? )?(?:torch|flashlight)(?: (on|off|chalao|jalao|band)(?: karo)?)?$|^(?:turn|switch) (on|off) (?:the |my )?(?:phone(?:'s)? )?(?:torch|flashlight)$/))) return { do: 'phone', kind: 'torch', text: '', on: !/off|band/.test(m[1] || m[2] || 'on') };

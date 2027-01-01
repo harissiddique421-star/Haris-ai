@@ -86,8 +86,7 @@ Compatibility: old mission files load unchanged, all new fields are optional, an
 
 ## Limits, plainly
 
-- **Project ECHO** is not in this repository, so nothing could be connected to it. The skill library is the place for it:
-  give `MissionPorts` another list of abilities, as `services` does.
+- **Project ECHO** now makes, improves and shares the skills that a mission needs: see `docs/ECHO.md`.
 - **Smart home:** no system is connected to FRIDAY. Such a mission says so and can write the steps instead. A later
   adapter for, for example, Home Assistant would be a service in the API hub.
 - **New agents** are roles with limits in `mission/agents.ts`. FRIDAY makes new skills by itself, not new agents with

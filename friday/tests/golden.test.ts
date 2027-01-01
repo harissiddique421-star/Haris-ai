@@ -55,3 +55,9 @@ test('web tabs cannot reach FRIDAY or get more rights', () => {
   assert.deepEqual([prefs.preload, prefs.nodeIntegration, prefs.sandbox, prefs.contextIsolation], [undefined, false, true, true]);
   for (const bad of [{ partition: '', src: 'https://x.com' }, { partition: PARTITION, src: 'file:///etc/passwd' }, { partition: PARTITION, src: 'http://127.0.0.1:47130' }]) assert.equal(guardWebview({}, bad), false);
 });
+
+test('Echo opens by its name, and a request to learn goes to Echo and not to a mission', () => {
+  for (const q of ['echo', 'open echo', 'show my skills', 'echo kholo']) assert.deepEqual(readOrder(q), { do: 'echo', text: '' }, q);
+  const o: any = readOrder('learn to work out the profit from cost and sale price'); assert.equal(o.do, 'echo'); assert.match(o.text, /profit from cost/);
+  assert.equal(readOrder('start a mission: build a website for my bakery')?.do, 'mission'); assert.notEqual(readOrder('open youtube')?.do, 'echo');
+});

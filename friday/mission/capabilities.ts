@@ -17,7 +17,7 @@ export function abilities(p: MissionPorts, skills: SkillLibrary): Ability[] {
     ...(p.openPage ? [tool("page", "Web pages", "Reads the text of a public page")] : []),
     ...(p.run ? [tool("command", "Commands", "Runs a program or test on this PC after the person's yes")] : []),
     ...(p.desktop ? [tool("desktop", "Desktop apps", "Opens and works in the apps of this PC")] : []),
-    ...skills.data().filter((s) => skills.ready(s)).slice(0, 40).map((s): Ability => ({ id: `skill:${s.id}`, kind: "skill", name: s.name, does: s.does })),
+    ...skills.data().filter((s) => skills.ready(s)).slice(0, 40).map((s): Ability => ({ id: `skill:${s.id}`, kind: "skill", name: s.name, does: s.uses ? `${s.does} (worked ${s.uses - s.failures} of ${s.uses} times)` : s.does })),
     ...(p.services?.list() || []).slice(0, 30).map((s): Ability => ({ id: `service:${s.id}`, kind: "service", name: s.name, does: s.does })),
     ...(p.workflows?.() || []).slice(0, 20).map((w): Ability => ({ id: `workflow:${w.name}`, kind: "workflow", name: w.name, does: w.does })),
   ];

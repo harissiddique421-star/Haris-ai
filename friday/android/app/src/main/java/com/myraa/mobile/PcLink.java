@@ -31,6 +31,8 @@ final class PcLink {
   private static final Map<String,JSONObject> asks=new LinkedHashMap<String,JSONObject>(){@Override protected boolean removeEldestEntry(Map.Entry<String,JSONObject> e){return size()>8;}};
   /** Zero Gravity missions on the PC, as it last told, and what the owner pressed here. */
   private static JSONArray missions=new JSONArray();private static final Map<String,String> missionActs=new LinkedHashMap<>();
+  /** Project ECHO: what its page on the PC shows, skills waiting to go there, and skills that came. The app tests them before it keeps them. */
+  private static JSONObject echo,skillsIn;private static String skillsOut;private static int skillsNo;
   private PcLink(){}
 
   private static SharedPreferences prefs(Context c){return c.getApplicationContext().getSharedPreferences(PREFS,Context.MODE_PRIVATE);}
@@ -43,6 +45,7 @@ final class PcLink {
       try{
         boolean on=paired(c);v.put("paired",on).put("pc",prefs(c).getString("pc","PC")).put("online",on&&reached>0&&SystemClock.elapsedRealtime()-reached<75_000).put("problem",problem);
         v.put("items",on?items(c).list():new JSONArray()).put("asks",new JSONArray(asks.values())).put("missions",on?missions:new JSONArray());
+        if(on&&echo!=null)v.put("echo",echo);if(on&&skillsIn!=null)v.put("skillsNo",skillsNo);
       }catch(JSONException ignored){}
       return v;
     }
@@ -64,7 +67,7 @@ final class PcLink {
   }
   /** The shared lists stay on the PC; this phone's copy goes. */
   static void disconnect(Context c){synchronized(LOCK){forget();prefs(c).edit().clear().apply();LOCK.notifyAll();}ControlLog.i("pc: disconnected");}
-  private static void forget(){items=null;problem="";reached=0;taken.clear();results.clear();asks.clear();missions=new JSONArray();missionActs.clear();}
+  private static void forget(){items=null;problem="";reached=0;taken.clear();results.clear();asks.clear();missions=new JSONArray();missionActs.clear();echo=null;skillsIn=null;skillsOut=null;}
   private static SecretKey secret() throws Exception {
     KeyStore s=KeyStore.getInstance("AndroidKeyStore");s.load(null);
     if(s.containsAlias(KEY_ALIAS))return (SecretKey)s.getKey(KEY_ALIAS,null);
@@ -90,7 +93,7 @@ final class PcLink {
       tell(c);
       synchronized(LOCK){
         if(!paired(c)){if(loop==Thread.currentThread())loop=null;return;}
-        boolean front=host!=null&&host.front(),busy=waitingAnswer()||!items(c).mine.isEmpty()||!results.isEmpty()||!missionActs.isEmpty();
+        boolean front=host!=null&&host.front(),busy=waitingAnswer()||!items(c).mine.isEmpty()||!results.isEmpty()||!missionActs.isEmpty()||skillsOut!=null;
         // Out of sight and without the PC (away from home) the phone asks less and less often, to spare the battery.
         long wait=front?(fails==0?4000:8000):fails==0?(busy?4000:20_000):Math.min(300_000L,20_000L<<Math.min(4,fails-1));
         if(!nudged)try{LOCK.wait(wait);}catch(InterruptedException e){return;}
@@ -126,7 +129,7 @@ final class PcLink {
   }
 
   private static boolean round(Context c){
-    JSONArray sentItems,sentResults,sentAsks=new JSONArray(),sentActs=new JSONArray();JSONObject body=new JSONObject();String id,at;byte[] key;
+    JSONArray sentItems,sentResults,sentAsks=new JSONArray(),sentActs=new JSONArray();JSONObject body=new JSONObject();String id,at,sentSkills;byte[] key;
     synchronized(LOCK){
       SharedPreferences p=prefs(c);if(!paired(c))return false;id=p.getString("id","");at=p.getString("host","");
       try{
@@ -136,6 +139,7 @@ final class PcLink {
         body.put("rev",p.getLong("rev",0)).put("items",sentItems).put("results",sentResults).put("asks",sentAsks).put("status",status(c));
         for(Map.Entry<String,String> a:missionActs.entrySet())sentActs.put(new JSONObject().put("id",a.getKey()).put("act",a.getValue()));
         if(sentActs.length()>0)body.put("missionActs",sentActs);
+        sentSkills=skillsOut;if(sentSkills!=null)body.put("skills",new JSONObject(sentSkills));
       }catch(Exception e){problem="The saved connection could not be read. Connect again with a new code.";return false;}
     }
     JSONObject answer;
@@ -150,6 +154,8 @@ final class PcLink {
       for(int i=0;i<sentResults.length();i++)results.remove(sentResults.optJSONObject(i).optString("id"));
       for(int i=0;i<sentActs.length();i++){JSONObject a=sentActs.optJSONObject(i);if(a.optString("act").equals(missionActs.get(a.optString("id"))))missionActs.remove(a.optString("id"));}
       JSONArray now=answer.optJSONArray("missions");missions=now==null?new JSONArray():now;
+      echo=answer.optJSONObject("echo");if(sentSkills!=null&&sentSkills.equals(skillsOut))skillsOut=null;
+      JSONObject came=answer.optJSONObject("skills");if(came!=null){skillsIn=came;skillsNo++;}
       JSONArray said=answer.optJSONArray("answers");
       for(int i=0;said!=null&&i<said.length();i++){JSONObject a=said.optJSONObject(i),mine=a==null?null:asks.get(a.optString("id"));if(mine!=null)try{mine.put("answer",a.optString("text"));}catch(JSONException ignored){}}
       JSONArray commands=answer.optJSONArray("commands");
@@ -216,6 +222,12 @@ final class PcLink {
     synchronized(LOCK){if(!paired(c))return "Connect your PC first.";String bad=items(c).edit(in,System.currentTimeMillis());if(!bad.isEmpty())return bad;prefs(c).edit().putString("items",items.save()).apply();}
     nudge();return "";
   }
+  /** What the app knows and wants to send: {"have":[...],"send":[...]}. Goes with the next round. */
+  static void skills(Context c,String json){
+    if(json==null||json.length()>1_500_000)return;try{new JSONObject(json);}catch(JSONException e){return;}
+    synchronized(LOCK){if(!paired(c))return;skillsOut=json;}nudge();
+  }
+  static String takeSkills(){synchronized(LOCK){return skillsIn==null?"":skillsIn.toString();}}
   /** approve or refuse a question of a mission; cancel or continue a mission. */
   static void mission(Context c,String id,String act){
     if(id==null||act==null||!id.matches("[A-Za-z0-9-]{3,80}")||!act.matches("approve|refuse|cancel|continue|deliver"))return;

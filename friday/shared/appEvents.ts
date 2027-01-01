@@ -24,6 +24,7 @@ export type AppEventType =
   | "character.command"
   | "tab.open"
   | "mission.event"
+  | "echo.changed"
   | "autonomy.stopped"
   | "dnd.changed"
   | "speech.say"

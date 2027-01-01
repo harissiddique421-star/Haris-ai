@@ -39,7 +39,7 @@ export interface Policy { autonomy: Autonomy; paused: boolean; modulesOff?: Agen
 const NOTE_READS = new Set(['find', 'list', 'pending']);
 function readOnly(action: string, args: any) {
   if (action === 'task') return true;
-  if (action === 'start_mission') return ['status', 'refuse', 'stop'].includes(String(args?.mission_command || ''));
+  if (action === 'start_mission') return ['status', 'refuse', 'stop', 'skills', 'use_skill'].includes(String(args?.mission_command || ''));
   if (action === 'survey') return args?.survey_command !== 'report';
   if (action === 'expense') return /^(?:list|summary|total)$/.test(String(args?.command || 'add'));
   return READ_ONLY.has(action) || (action === 'voice_note' && !/^(?:clear|listen|play)$/.test(String(args?.command || 'latest'))) || (action === 'note' && NOTE_READS.has(String(args?.command || 'save'))) || (action === 'visual_memory' && ['search', 'list'].includes(String(args?.mode || 'search')));
