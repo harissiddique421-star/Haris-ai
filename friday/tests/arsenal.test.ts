@@ -10,7 +10,7 @@ import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { CHECKS, readGrype, readNikto, readNmap, readNuclei, readTrivy } from "../arsenal/adapters";
+import { CHECKS, fetchTemplates, readGrype, readNikto, readNmap, readNuclei, readTrivy } from "../arsenal/adapters";
 import { Arsenal } from "../arsenal/arsenal";
 import { ArsenalDesk, type PhoneArsenal } from "../arsenal/desk";
 import { CveIntel, merge, riskOf } from "../arsenal/findings";
@@ -63,6 +63,13 @@ test("ClamAV: missing signatures are fetched into FRIDAY's own folder, then used
   for (const said of ["LibClamAV Error: cl_load: No such file or directory: C:\\Program Files\\ClamAV\\database", "LibClamAV Error: cli_loaddbdir: No supported database files found in /var/lib/clamav"]) assert.match(said, fix.when);
   assert.ok(!args().includes(own), "an empty folder is not used"); const f = (fix.args as (l: never) => string[])(l); assert.ok(f.includes(`--datadir=${path.join(data, "clamav")}`)); assert.match(fs.readFileSync(path.join(data, "freshclam.conf"), "utf8"), /^DatabaseMirror database\.clamav\.net$/m);
   assert.ok(!args().includes(own), "not before they have come"); fix.done!(l); assert.ok(args().includes(own)); fs.utimesSync(path.join(data, "clamav", "fetched"), new Date(0), new Date(0)); assert.ok(!args().includes(own), "old signatures are fetched again");
+});
+
+test("Nuclei: templates count as there only after they have really come", async () => {
+  const c = CHECKS.find((x) => x.id === "nuclei")!, data = temp(), dir = path.join(data, "nuclei-templates"), look = (status: number) => ({ t: { kind: "url", value: "http://127.0.0.1/", rate: 50 }, data, say() {}, signal: new AbortController().signal, fetch: async () => new Response("pack", { status }) }) as never, args = () => (c.job!(look(200), 2) as { args: string[] }).args, end = { exit: 0, out: "", err: "", ms: 1, timedOut: false, cancelled: false, cut: false };
+  assert.match("[FTL] Could not run nuclei: no templates provided for scan", c.repair!.when);
+  await assert.rejects(fetchTemplates(look(429), async () => end, "v1"), /GitHub answered 429/); await assert.rejects(fetchTemplates(look(200), async () => end, "v1"), /could not be unpacked/, "code 0 alone is no proof"); assert.ok(!args().includes("-t"));
+  await fetchTemplates(look(200), async (_exe, a) => { fs.mkdirSync(path.join(a[a.indexOf("-C") + 1], "http")); return end; }, "v1"); assert.equal(args()[args().indexOf("-t") + 1], dir); assert.deepEqual(fs.readdirSync(data), ["nuclei-templates"], "nothing is left behind");
 });
 
 test("1, 2, 12: a tool counts as installed only after it answered with its version, and a missing one is named", async () => {

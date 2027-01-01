@@ -2,7 +2,9 @@
 import fs from "node:fs";
 import path from "node:path";
 import { connectPorts, abuseIp, apiLook, codeLook, connections, cpeOf, depsLook, dnsRecords, fileLook, integrity, logLook, portFinding, shodan, systemLook, tlsLook, versionsLook, virusTotal, webFiles, webHeaders, wifiLook, type Found, type FoundHost, type Look } from "./native";
+import { findExe, type RunResult } from "./run";
 import { hostOfTarget } from "./scope";
+import { latestTag } from "./tools";
 import type { ArsenalAgent, Level, OpEvent, RawFinding, ScanType, Severity, Target, TargetKind } from "./types";
 
 export interface Job { args: string[]; cwd?: string; /** Where the result is: the output, or a file it writes. */ file?: string; ok?: number[]; minutes: number; env?: Record<string, string>; input?: string; /** Files to write first. */ write?: Record<string, string> }
@@ -12,7 +14,7 @@ export interface Check {
   tried: "real" | "sample";
   tool?: string; job?(l: Look, level: Level): Job | string; line?(text: string): Partial<OpEvent> | null; read?(text: string, l: Look): Found;
   /** A known first-time problem of the program, and the one step that repairs it. */
-  repair?: { when: RegExp; exe?: string; args: string[] | ((l: Look) => string[]); says: string; /** Runs after the step succeeded, before the program is started again. */ done?(l: Look): void };
+  repair?: { when: RegExp; exe?: string; args?: string[] | ((l: Look) => string[]); /** Instead of a program: FRIDAY does the step itself, and throws when it did not work. */ own?(l: Look, run: (exe: string, args: string[]) => Promise<RunResult>): Promise<void>; says: string; /** Runs after the step succeeded, before the program is started again. */ done?(l: Look): void };
   native?(l: Look): Promise<Found>; /** Only if this one is not possible. */ insteadOf?: string;
 }
 const found = (findings: RawFinding[] = [], assets: FoundHost[] = [], notes: string[] = []): Found => ({ findings, assets, notes, gaps: [] });
@@ -62,10 +64,21 @@ const WORDS = [".git/HEAD", ".env", ".svn/entries", ".htpasswd", "admin", "backu
 const HOSTS: TargetKind[] = ["host", "domain"], WEB: TargetKind[] = ["url", "domain", "host"];
 const C = (c: Check) => c;
 /** ClamAV's signatures in FRIDAY's own folder: the one of the program needs administrator rights, and on Windows it does not even exist at first. */
-const clam = (l: Look) => path.join(l.data, "clamav"), clamFresh = (l: Look) => { try { return Date.now() - fs.statSync(path.join(clam(l), "fetched")).mtimeMs < 3 * 86_400_000; } catch { return false; } };
+const clam = (l: Look) => path.join(l.data, "clamav"), younger = (dir: string, days: number) => { try { return Date.now() - fs.statSync(path.join(dir, "fetched")).mtimeMs < days * 86_400_000; } catch { return false; } }, clamFresh = (l: Look) => younger(clam(l), 3);
 function freshclam(l: Look): string[] {
   const dir = clam(l), conf = path.join(l.data, "freshclam.conf"); fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(conf, `DatabaseMirror database.clamav.net\n${process.getuid?.() === 0 ? "DatabaseOwner root\n" : ""}`); return [`--config-file=${conf}`, `--datadir=${dir}`, "--stdout"];
+}
+/** Nuclei's own update ends with code 0 even when its maker's server did not answer, so FRIDAY takes the official templates from GitHub and looks whether they came. */
+const templates = (l: Look) => path.join(l.data, "nuclei-templates");
+export async function fetchTemplates(l: Look, run: (exe: string, args: string[]) => Promise<RunResult>, tag?: string) {
+  const repo = "projectdiscovery/nuclei-templates", v = tag ?? await latestTag(l.fetch, repo, l.signal), dir = templates(l), fresh = `${dir}.new`, pack = `${dir}.tar.gz`; l.say(`Templates ${v} from github.com/${repo}`);
+  const r = await l.fetch(`https://github.com/${repo}/archive/refs/tags/${encodeURIComponent(v)}.tar.gz`, { signal: l.signal }); if (!r.ok) throw new Error(`GitHub answered ${r.status} for Nuclei's templates.`);
+  fs.rmSync(fresh, { recursive: true, force: true }); fs.mkdirSync(fresh, { recursive: true });
+  try {
+    fs.writeFileSync(pack, Buffer.from(await r.arrayBuffer())); const q = await run(findExe(["tar"]), ["-xzf", pack, "-C", fresh, "--strip-components", "1"]); if (q.cancelled) return; if (q.exit !== 0 || !fs.existsSync(path.join(fresh, "http"))) throw new Error("Nuclei's templates could not be unpacked.");
+    fs.writeFileSync(path.join(fresh, "fetched"), v); fs.rmSync(dir, { recursive: true, force: true }); fs.renameSync(fresh, dir);
+  } finally { fs.rmSync(pack, { force: true }); fs.rmSync(fresh, { recursive: true, force: true }); }
 }
 export const CHECKS: Check[] = [
   C({ id: "nmap-hosts", name: "Find devices", type: "hosts", kinds: ["network", "host"], level: 1, agent: "network", phase: 0, tried: "real", tool: "nmap", job: (l) => nmapJob(l, ["-sn"], 10), line: nmapLine, read: readNmap }),
@@ -84,7 +97,7 @@ export const CHECKS: Check[] = [
   C({ id: "nikto", name: "Known web server mistakes", type: "web", kinds: WEB, level: 2, agent: "web", phase: 1, heavy: true, tried: "real", tool: "nikto", job: (l) => ({ args: ["-host", urlOf(l.t), "-nointeractive", "-maxtime", "600s", "-Tuning", "x0456789ac", "-Pause", (2 / l.t.rate).toFixed(4)], env: { PERL5OPT: "-MTime::HiRes=sleep" }, ok: [0, 1], minutes: 12 }), read: (s, l) => readNikto(s, new URL(urlOf(l.t)).hostname, new URL(urlOf(l.t)).origin) }),
   C({ id: "ffuf", name: "Forgotten files", type: "web", kinds: ["url", "domain"], level: 3, agent: "web", phase: 1, tried: "real", tool: "ffuf", job: (l) => ({ args: ["-u", new URL("/FUZZ", urlOf(l.t)).href, "-w", path.join(l.dir, "words.txt"), "-of", "json", "-o", path.join(l.dir, "ffuf.json"), "-rate", String(Math.min(20, l.t.rate)), "-t", "4", "-noninteractive", "-s", "-maxtime", "300"], file: "ffuf.json", write: { "words.txt": WORDS.join("\n") }, minutes: 6 }), read: (s, l) => readFfuf(s, new URL(urlOf(l.t)).hostname) }),
   C({ id: "api", name: "How the API answers strangers", type: "api", kinds: ["url"], level: 2, agent: "api", phase: 1, tried: "real", native: apiLook }),
-  C({ id: "nuclei", name: "Known weaknesses of websites", type: "vuln", kinds: WEB, level: 2, agent: "vuln", phase: 1, heavy: true, tried: "real", tool: "nuclei", repair: { when: /no templates (provided|found)|nuclei-templates (are|is) not installed/i, args: ["-update-templates"], says: "Nuclei has no templates yet. They are fetched once from its maker." }, job: (l) => ({ args: ["-u", urlOf(l.t), "-jsonl", "-silent", "-duc", "-ni", "-dr", "-or", "-nc", "-rl", String(Math.min(50, l.t.rate)), "-c", "10", "-etags", "dos,fuzz,fuzzing,intrusive,bruteforce,default-login,oast", "-severity", "low,medium,high,critical"], minutes: 40 }), line: (x) => { if (!x.startsWith("{")) return null; try { const i = JSON.parse(x) as Record<string, any>; return { k: "stage", text: `A template matched: ${i.info?.name}` }; } catch { return null; } }, read: readNuclei }),
+  C({ id: "nuclei", name: "Known weaknesses of websites", type: "vuln", kinds: WEB, level: 2, agent: "vuln", phase: 1, heavy: true, tried: "real", tool: "nuclei", repair: { when: /no templates (provided|found)|nuclei-templates (are|is) not installed/i, own: fetchTemplates, says: "Nuclei has no templates yet. They are fetched from its maker." }, job: (l) => ({ args: ["-u", urlOf(l.t), ...(younger(templates(l), 14) ? ["-t", templates(l)] : []), "-jsonl", "-silent", "-duc", "-ni", "-dr", "-or", "-nc", "-rl", String(Math.min(50, l.t.rate)), "-c", "10", "-etags", "dos,fuzz,fuzzing,intrusive,bruteforce,default-login,oast", "-severity", "low,medium,high,critical"], minutes: 40 }), line: (x) => { if (!x.startsWith("{")) return null; try { const i = JSON.parse(x) as Record<string, any>; return { k: "stage", text: `A template matched: ${i.info?.name}` }; } catch { return null; } }, read: readNuclei }),
   C({ id: "versions", name: "Known weaknesses of found versions", type: "vuln", kinds: WEB, level: 1, agent: "vuln", phase: 2, tried: "sample", native: versionsLook }),
   C({ id: "trivy", name: "Packages and settings", type: "deps", kinds: ["folder"], level: 2, agent: "code", phase: 1, heavy: true, tried: "real", tool: "trivy", job: (l) => ({ args: ["fs", "--scanners", "vuln,misconfig", "--format", "json", "--quiet", "--skip-version-check", l.t.value], minutes: 20 }), read: (s, l) => readTrivy(s, l.t) }),
   C({ id: "trivy-image", name: "Packages in the container", type: "container", kinds: ["image"], level: 1, agent: "cloud", phase: 1, heavy: true, tried: "sample", tool: "trivy", job: (l) => ({ args: ["image", "--scanners", "vuln,misconfig", "--format", "json", "--quiet", "--skip-version-check", l.t.value], minutes: 30 }), read: (s, l) => readTrivy(s, l.t) }),

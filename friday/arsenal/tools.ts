@@ -20,6 +20,8 @@ const exists = (f: string) => fs.existsSync(f);
 const plain = (s: string) => s.replace(/\x1b\[[0-9;?]*[A-Za-z]/g, ""); // some tools colour the middle of their version line
 const last = (s: string) => { const l = s.trim().split(/\r?\n/).pop()?.trim(); return l ? ` It said: ${redactText(l, 200)}` : ""; };
 const pack = (g: Extract<Get, { id: string }>) => g.from ? `https://github.com/${g.from.repo}/archive/refs/tags/${g.from.tag}.tar.gz` : g.id;
+/** The newest release of a GitHub project, without its limited API. */
+export async function latestTag(net: typeof fetch, repo: string, signal?: AbortSignal) { const r = await net(`https://github.com/${repo}/releases/latest`, { signal, redirect: "follow" }), m = /\/releases\/tag\/([^/?#]+)$/.exec(r.url); await r.body?.cancel(); if (!m) throw new Error("The newest release was not found on GitHub."); return decodeURIComponent(m[1]); }
 
 export class ToolManager {
   private info = new Map<string, ToolInfo>(); private busy = new Map<string, AbortController>(); private readonly run: Run; private readonly net: typeof fetch; private readonly find: typeof findExe;
@@ -123,7 +125,7 @@ export class ToolManager {
     } else await fsp.writeFile(path.join(fresh, exe), data);
     await fsp.chmod(path.join(fresh, exe), 0o755); const old = `${dir}.old`; await fsp.rm(old, { recursive: true, force: true }); if (exists(dir)) await fsp.rename(dir, old); await fsp.rename(fresh, dir); await fsp.rm(old, { recursive: true, force: true }).catch(() => {});
   }
-  private async tag(repo: string, signal?: AbortSignal) { const r = await this.net(`https://github.com/${repo}/releases/latest`, { signal, redirect: "follow" }), m = /\/releases\/tag\/([^/?#]+)$/.exec(r.url); await r.body?.cancel(); if (!m) throw new Error("The newest release was not found on GitHub."); return decodeURIComponent(m[1]); }
+  private tag(repo: string, signal?: AbortSignal) { return latestTag(this.net, repo, signal); }
   /** Looks whether the maker has something newer. Nothing is changed. */
   async updates(ids = TOOLS.map((t) => t.id)) {
     await Promise.all(ids.map(async (id) => { const t = toolOf(id)!, now = this.info.get(id); if (!now?.version || now.version === "own build") return; const g = this.way(t); let latest = "";
