@@ -110,7 +110,7 @@ function runMobileAction(name: string, args: unknown): Promise<any> {
   if ((args as any)?.action === 'screen_share') return Promise.resolve(screenShareAction((args as any)?.on !== false));
   if (name === 'mobile_action' && (args as any)?.action === 'start_mission') {
     if (!bridge?.missionCall) return Promise.resolve({ status: 'unavailable', message: 'Missions require the updated Android app.' });
-    return missionPage.start(String((args as any).mission_goal || '')).then(() => ({ status: 'started', message: 'The agents started on this phone. It takes a few minutes, FRIDAY must stay open, and progress is in Settings > Missions. It is not finished yet.' }), e => ({ status: 'invalid', message: e instanceof Error ? e.message : String(e) }));
+    return missionPage.voice(args);
   }
   if (!bridge?.mobileAction) return Promise.resolve({ status: 'unavailable', message: 'Mobile actions require the updated Android app.' });
   const id = crypto.randomUUID();
@@ -207,7 +207,7 @@ function voiceTurnDiagnostics() {
  */
 let voiceIdCapture: { stop: () => void } | null = null;
 async function startVoiceIdCapture() {
-  stopVoiceIdCapture();
+  stopVoiceIdCapture(); if (agentSession || liveActive()) { stopVoice(); notice('The call ended, because recording your voice needs the microphone.'); }
   let stopped = false; let stream: MediaStream | null = null; let ctx: AudioContext | null = null;
   voiceIdCapture = { stop: () => { stopped = true; try { stream?.getTracks().forEach(t => t.stop()); } catch { /* gone */ } void ctx?.close().catch(() => {}); } };
   try {
@@ -357,6 +357,15 @@ function instantSoon() {
     void run.then(result => { if (okStatuses.has(result?.status)) notice(shown(result)); });
   }, 150);
 }
+/** "Mission shuru karo, ..." always starts a mission, also when the model only talks about it. The model's own start within 20 seconds is the same one. */
+function missionHeard(text: string) {
+  const said = romanise(text); if (!/\bmission\b/i.test(said) || !bridge?.missionCall || missionPage.startedByVoice()) return;
+  const goal = missionGoal(said); if (!goal || goal.length < 4) return;
+  setTimeout(() => {
+    if (missionPage.startedByVoice()) return;
+    void orchestrator.dispatch('mobile_action', { action: 'start_mission', mission_goal: goal, ...(/\b(?:pc|computer|laptop)\b/i.test(said) ? { mission_on: 'pc' } : {}) }).then(r => { orchestrator.phonePrompted(); voiceSend(`[Phone] The user asked for a mission and the phone handled it: ${r?.message || r?.status}. Do not start it again. Say it in one short line.`); });
+  }, 2500);
+}
 function withHeard(args: any) {
   if (!args || typeof args !== 'object' || !CONTACT_ACTIONS.has(String(args.action || ''))) return args;
   const said = (liveCaption?.role === 'user' ? liveCaption.body.textContent : lastUserCaption) || '';
@@ -470,7 +479,7 @@ function liveTranscription(role: 'user' | 'model', text: string) {
   if (role === 'user') { unansweredWords = (unansweredWords + text).slice(-600); } else unansweredWords = '';
   if (role === 'user') { orchestrator.userSpoke(); userSpokeThisCall = true; spokeSinceCheckin = true; heardUserSinceReply = true; checkinPending = false; }
   // A finished user sentence (FRIDAY starts answering) sets the tone for the reply.
-  if (role === 'model' && liveCaption?.role === 'user') { lastUserCaption = liveCaption.body.textContent || ''; emotions.fromUser(lastUserCaption, lastToneCue); lastToneCue = null; topics.heard(lastUserCaption); phoneYes(lastUserCaption); const wear = parseOutfitCommand(lastUserCaption); if (wear) void switchOutfit(wear).then(notice); }
+  if (role === 'model' && liveCaption?.role === 'user') { lastUserCaption = liveCaption.body.textContent || ''; emotions.fromUser(lastUserCaption, lastToneCue); lastToneCue = null; topics.heard(lastUserCaption); phoneYes(lastUserCaption); missionHeard(lastUserCaption); const wear = parseOutfitCommand(lastUserCaption); if (wear) void switchOutfit(wear).then(notice); }
   if (!liveCaption || liveCaption.role !== role) {
     append(role, ''); liveCaption = { role, body: el('messages').lastElementChild!.querySelector('p')! };
   }
@@ -1643,7 +1652,7 @@ function startAgentic(startedBy: string) {
       system?.setFrameInput({ activity: s === 'speaking' ? 'talking' : s === 'thinking' || s === 'acting' ? 'thinking' : s === 'listening' ? 'listening' : 'idle', emotion: s === 'thinking' || s === 'acting' ? 'thinking' : 'idle' } as any);
       bridge?.companion?.(s === 'stopped' ? 'idle' : s === 'speaking' ? 'speaking' : 'listening', '', 0);
     },
-    onUser: text => { orchestrator.userSpoke(); markActivity(); lastUserCaption = text; append('user', text); phoneYes(text); },
+    onUser: text => { orchestrator.userSpoke(); markActivity(); lastUserCaption = text; append('user', text); phoneYes(text); missionHeard(text); },
     onReply: text => { lastReply = text; append('model', text); },
     onNotice: text => notice(text),
     onIgnored: text => notice(`Not answered, it sounded meant for someone else: "${text.slice(0, 60)}". Say "FRIDAY" first if it was for me.`),
@@ -1736,7 +1745,8 @@ el('happy').onclick = () => { system?.setFrameInput({ emotion: 'happy' }); setTi
 el('settings').onclick = async () => {
   if (!(await unlockFor('settings'))) return;
   renderSecurity();
-  stopVoice(); refreshState(); refreshSettings(); settingsPage('menu'); el<HTMLDialogElement>('settings-panel').showModal();
+  // A running call goes on while Settings is open; only recording a voice ID needs the microphone for itself.
+  refreshState(); refreshSettings(); settingsPage('menu'); if (!el<HTMLDialogElement>('settings-panel').open) el<HTMLDialogElement>('settings-panel').showModal();
   let control = '';
   try { const state = JSON.parse(bridge?.getState() || '{}'); const status = state.controlStatus || {}; control = `\n\nPhone control: ${status.ready ? 'READY (connected)' : status.enabled ? 'switch on, not connected yet' : 'off'}\n${(state.controlLog || []).slice(-50).join('\n')}`; } catch { /* diagnostics only */ }
   el('diagnostics').textContent = JSON.stringify(system?.diagnostics || {}) + control + voiceDiagnostics() + lifecycleDiagnostics();
@@ -1894,7 +1904,11 @@ function renderOrders() {
 }
 el('orders-refresh').onclick = () => renderOrders();
 const pcPage = setupPc(bridge, notice);
-const missionPage = setupMissions(bridge, notice, document.querySelector<HTMLElement>('[data-page="missions"]')!);
+const missionPage = setupMissions(bridge, notice, document.querySelector<HTMLElement>('[data-page="missions"]')!, {
+  say: text => { if (agentSession?.active() || liveActive()) { orchestrator.phonePrompted(); voiceSend(`[Phone] ${text}`); } },
+  // Over the running call, without ending it. A Settings page behind the owner's pattern stays closed.
+  show: () => { const p = patternState(); if (p?.set && p.enabled && !p.unlocked && (p.protect.includes('settings') || p.protect.includes('app'))) return; void openSettingsPage('missions'); },
+});
 function renderSurvey(problem = '') {
   let s: any = {}; try { s = JSON.parse(bridge?.surveyState?.() || '{}'); } catch { /* old app */ }
   const bad = problem || String(s.problem || '');

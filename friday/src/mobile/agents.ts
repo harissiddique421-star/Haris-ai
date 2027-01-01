@@ -39,12 +39,14 @@ export interface Policy { autonomy: Autonomy; paused: boolean; modulesOff?: Agen
 const NOTE_READS = new Set(['find', 'list', 'pending']);
 function readOnly(action: string, args: any) {
   if (action === 'task') return true;
+  if (action === 'start_mission') return ['status', 'refuse', 'stop'].includes(String(args?.mission_command || ''));
   if (action === 'survey') return args?.survey_command !== 'report';
   if (action === 'expense') return /^(?:list|summary|total)$/.test(String(args?.command || 'add'));
   return READ_ONLY.has(action) || (action === 'voice_note' && !/^(?:clear|listen|play)$/.test(String(args?.command || 'latest'))) || (action === 'note' && NOTE_READS.has(String(args?.command || 'save'))) || (action === 'visual_memory' && ['search', 'list'].includes(String(args?.mode || 'search')));
 }
 /** Deleting a note removes the user's data, like forget, so it needs the user's own words too. */
-function highRisk(action: string, args: any) { return HIGH_RISK.has(action) || (action === 'note' && /^(?:delete|remove)$/.test(String(args?.command || ''))) || (action === 'visual_memory' && String(args?.mode || '') === 'delete'); }
+/** A yes to a mission's question is the user's to give, never the model's. */
+function highRisk(action: string, args: any) { return HIGH_RISK.has(action) || (action === 'start_mission' && args?.mission_command === 'approve') || (action === 'note' && /^(?:delete|remove)$/.test(String(args?.command || ''))) || (action === 'visual_memory' && String(args?.mode || '') === 'delete'); }
 
 export interface AgentStats { runs: number; failures: number; totalMs: number; lastMs: number; }
 export type Runner = (name: string, args: unknown) => Promise<any>;
