@@ -33,6 +33,8 @@ final class PcLink {
   private static JSONArray missions=new JSONArray();private static final Map<String,String> missionActs=new LinkedHashMap<>();
   /** Project ECHO: what its page on the PC shows, skills waiting to go there, and skills that came. The app tests them before it keeps them. */
   private static JSONObject echo,skillsIn;private static String skillsOut;private static int skillsNo;
+  /** Cyber Arsenal of the PC: what its open page asks to see, and the newest answer. Nothing big is sent while the page is closed. */
+  private static String arsenalAsk="",arsenal="";private static int arsenalNo;
   private PcLink(){}
 
   private static SharedPreferences prefs(Context c){return c.getApplicationContext().getSharedPreferences(PREFS,Context.MODE_PRIVATE);}
@@ -45,7 +47,7 @@ final class PcLink {
       try{
         boolean on=paired(c);v.put("paired",on).put("pc",prefs(c).getString("pc","PC")).put("online",on&&reached>0&&SystemClock.elapsedRealtime()-reached<75_000).put("problem",problem);
         v.put("items",on?items(c).list():new JSONArray()).put("asks",new JSONArray(asks.values())).put("missions",on?missions:new JSONArray());
-        if(on&&echo!=null)v.put("echo",echo);if(on&&skillsIn!=null)v.put("skillsNo",skillsNo);
+        if(on&&echo!=null)v.put("echo",echo);if(on&&skillsIn!=null)v.put("skillsNo",skillsNo);if(on&&!arsenal.isEmpty())v.put("arsenalNo",arsenalNo);
       }catch(JSONException ignored){}
       return v;
     }
@@ -67,7 +69,7 @@ final class PcLink {
   }
   /** The shared lists stay on the PC; this phone's copy goes. */
   static void disconnect(Context c){synchronized(LOCK){forget();prefs(c).edit().clear().apply();LOCK.notifyAll();}ControlLog.i("pc: disconnected");}
-  private static void forget(){items=null;problem="";reached=0;taken.clear();results.clear();asks.clear();missions=new JSONArray();missionActs.clear();echo=null;skillsIn=null;skillsOut=null;}
+  private static void forget(){items=null;problem="";reached=0;taken.clear();results.clear();asks.clear();missions=new JSONArray();missionActs.clear();echo=null;skillsIn=null;skillsOut=null;arsenal="";}
   private static SecretKey secret() throws Exception {
     KeyStore s=KeyStore.getInstance("AndroidKeyStore");s.load(null);
     if(s.containsAlias(KEY_ALIAS))return (SecretKey)s.getKey(KEY_ALIAS,null);
@@ -95,7 +97,7 @@ final class PcLink {
         if(!paired(c)){if(loop==Thread.currentThread())loop=null;return;}
         boolean front=host!=null&&host.front(),busy=waitingAnswer()||!items(c).mine.isEmpty()||!results.isEmpty()||!missionActs.isEmpty()||skillsOut!=null;
         // Out of sight and without the PC (away from home) the phone asks less and less often, to spare the battery.
-        long wait=front?(fails==0?4000:8000):fails==0?(busy?4000:20_000):Math.min(300_000L,20_000L<<Math.min(4,fails-1));
+        long wait=front?(fails==0?(arsenalAsk.contains("\"scan\"")?1500:4000):8000):fails==0?(busy?4000:20_000):Math.min(300_000L,20_000L<<Math.min(4,fails-1));
         if(!nudged)try{LOCK.wait(wait);}catch(InterruptedException e){return;}
         nudged=false;
       }
@@ -139,6 +141,7 @@ final class PcLink {
         body.put("rev",p.getLong("rev",0)).put("items",sentItems).put("results",sentResults).put("asks",sentAsks).put("status",status(c));
         for(Map.Entry<String,String> a:missionActs.entrySet())sentActs.put(new JSONObject().put("id",a.getKey()).put("act",a.getValue()));
         if(sentActs.length()>0)body.put("missionActs",sentActs);
+        if(!arsenalAsk.isEmpty())body.put("arsenal",new JSONObject(arsenalAsk));
         sentSkills=skillsOut;if(sentSkills!=null)body.put("skills",new JSONObject(sentSkills));
       }catch(Exception e){problem="The saved connection could not be read. Connect again with a new code.";return false;}
     }
@@ -154,6 +157,7 @@ final class PcLink {
       for(int i=0;i<sentResults.length();i++)results.remove(sentResults.optJSONObject(i).optString("id"));
       for(int i=0;i<sentActs.length();i++){JSONObject a=sentActs.optJSONObject(i);if(a.optString("act").equals(missionActs.get(a.optString("id"))))missionActs.remove(a.optString("id"));}
       JSONArray now=answer.optJSONArray("missions");missions=now==null?new JSONArray():now;
+      JSONObject guard=answer.optJSONObject("arsenal");String seen=guard==null?"":guard.toString();if(!seen.isEmpty()&&!seen.equals(arsenal)){arsenal=seen;arsenalNo++;}
       echo=answer.optJSONObject("echo");if(sentSkills!=null&&sentSkills.equals(skillsOut))skillsOut=null;
       JSONObject came=answer.optJSONObject("skills");if(came!=null){skillsIn=came;skillsNo++;}
       JSONArray said=answer.optJSONArray("answers");
@@ -228,9 +232,15 @@ final class PcLink {
     synchronized(LOCK){if(!paired(c))return;skillsOut=json;}nudge();
   }
   static String takeSkills(){synchronized(LOCK){return skillsIn==null?"":skillsIn.toString();}}
+  /** What the open Cyber Arsenal page wants to see, as {"scan":id,"after":number}. Empty when it was closed. */
+  static void arsenal(Context c,String ask,boolean now){
+    if(ask==null||ask.length()>300)return;if(!ask.isEmpty())try{new JSONObject(ask);}catch(JSONException e){return;}
+    synchronized(LOCK){arsenalAsk=ask;}if(now&&paired(c))nudge();
+  }
+  static String takeArsenal(){synchronized(LOCK){return arsenal;}}
   /** approve or refuse a question of a mission; cancel or continue a mission. */
   static void mission(Context c,String id,String act){
-    if(id==null||act==null||!id.matches("[A-Za-z0-9-]{3,80}")||!act.matches("approve|refuse|cancel|continue|deliver"))return;
+    if(id==null||act==null||!id.matches("[A-Za-z0-9-]{3,80}")||!act.matches("approve|refuse|cancel|continue|deliver|scan-[a-z]{3,12}"))return;
     synchronized(LOCK){if(!paired(c))return;missionActs.put(id,act);}nudge();
   }
   /** Returns the id of the request, or "" when no PC is connected. */

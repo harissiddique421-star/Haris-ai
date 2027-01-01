@@ -90,3 +90,11 @@ test('the voice opens tabs only while that screen is open', async () => {
   assert.equal((await hub.tool('dayPlan', { command: 'add', kind: 'note', text: 'Blue pen' })).ok, true); assert.match(String((await hub.tool('dayPlan', { command: 'delete', kind: 'note', text: 'blue' })).result), /Deleted/);
   assert.equal((await hub.tool('phoneAction', { action: 'ring' })).ok, false);
 });
+
+test('Cyber Arsenal: the open page gets its answer, a press arrives, other presses go on to missions', async () => {
+  const asked: unknown[] = [], arsenal: any[] = [], missions: any[] = [], { link } = await setup({ arsenal: { forPhone: (x: unknown) => { asked.push(x); return { asks: [{ id: 'q1' }] }; }, fromPhone: (a: any) => { if (!/^scan-/.test(a.act)) return false; arsenal.push(a); return true; } }, missions: { forPhone: () => [], fromPhone: (a: any) => missions.push(a) } });
+  try {
+    const st = await link.startPairing(), me: any = await pair(link.port, st.code!.text), r = await talk(link.port, me, { rev: 0, arsenal: { scan: 's1', after: 4 }, missionActs: [{ id: 't1', act: 'scan-quick' }, { id: 'm1', act: 'approve' }] });
+    assert.deepEqual(r.arsenal, { asks: [{ id: 'q1' }] }); assert.deepEqual(asked, [{ scan: 's1', after: 4 }]); assert.deepEqual(arsenal, [{ id: 't1', act: 'scan-quick' }]); assert.deepEqual(missions.map((m: any) => m.id), ['m1']);
+  } finally { link.dispose(); }
+});

@@ -1,0 +1,53 @@
+name: Check Cyber Arsenal
+
+# Installs the scan tools on clean Windows and Linux machines the way Friday does it, proves their versions, and runs them
+# against a small lab on that same machine. Nothing outside the machine is scanned.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "friday/arsenal/**"
+      - "friday/scripts/arsenal-check.ts"
+      - ".github/workflows/friday-arsenal.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: friday-arsenal-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Real tools on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    defaults:
+      run:
+        working-directory: friday
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: friday/package-lock.json
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: npm ci --no-audit --no-fund --ignore-scripts
+      - name: Engine and live view
+        run: npm run test:arsenal
+      - name: Install the tools and prove their versions
+        id: tools
+        continue-on-error: true
+        run: npx tsx scripts/arsenal-check.ts install
+      - name: Scan the lab with them
+        run: npx tsx scripts/arsenal-check.ts lab
+      - name: Every tool must be installed
+        if: always() && steps.tools.outcome == 'failure'
+        run: exit 1

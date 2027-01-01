@@ -25,6 +25,8 @@ export type AppEventType =
   | "tab.open"
   | "mission.event"
   | "echo.changed"
+  | "arsenal.event"
+  | "arsenal.changed"
   | "autonomy.stopped"
   | "dnd.changed"
   | "speech.say"
