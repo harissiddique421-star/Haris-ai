@@ -70,17 +70,24 @@ test('room noise Google ignores does not cause one reconnect after another', asy
   }
   assert.equal(fails, 1);
 });
-test('a slow upload: the next turn goes at 8 kHz, pictures wait, and a frozen line is replaced', async t => {
+test('a slow upload: pictures wait, the rate stays, the next new call goes at 8 kHz, and a frozen line is replaced', async t => {
   clock(t); fresh(); pass(t, 3_600_000); const c = await open(); c.s.rate = 20; // 160 kbit/s
   for (let i = 0; i < 40; i++) { c.mic(voice); t.mock.timers.tick(64); c.s.pass(64); }
-  assert.ok(c.audio().every(m => /16000/.test(m.realtimeInput.audio.mimeType)), 'no change inside a sentence');
+  assert.ok(c.audio().every(m => /16000/.test(m.realtimeInput.audio.mimeType)), 'starts at 16 kHz');
   c.t.send('{"type":"audioEnd"}');
   c.t.send(JSON.stringify({ type: 'video', video: 'x'.repeat(100_000) })); assert.ok(!c.s.sent.some(m => m.realtimeInput?.video));
   await c.google({ serverContent: { outputTranscription: { text: 'ok' } } });
-  const n = c.audio().length; c.mic(voice); const m = c.audio()[n].realtimeInput.audio;
-  assert.equal(m.mimeType, 'audio/pcm;rate=8000'); assert.ok(m.data.length <= voice.length / 2 + 4);
+  c.mic(voice); for (let i = 0; i < 20; i++) c.mic(quiet); pass(t, 45_000); c.mic(voice);
   c.s.rate = 0; c.s.bufferedAmount = 50_000; pass(t, 9000); await settle();
-  assert.match(c.got.at(-1).error, /failed during the call/); fresh();
+  assert.match(c.got.at(-1).error, /failed during the call/);
+  mod.liveResume.handle = 'h'; mod.liveResume.resuming = true;
+  const r = await open(); r.mic(voice); assert.ok(r.audio().length > 1 && r.audio().every(m => /16000/.test(m.realtimeInput.audio.mimeType)), 'a resumed conversation keeps its rate'); r.t.close();
+  mod.liveResume.handle = ''; mod.liveResume.resuming = false; fresh();
+  const d = await open(); d.mic(voice); for (let i = 0; i < 20; i++) d.mic(quiet); pass(t, 200_000); d.mic(voice);
+  assert.ok(d.audio().length > 20 && d.audio()[0].realtimeInput.audio.data.length <= voice.length / 2 + 4);
+  // Google closes the call with 1007 when the rate changes, whatever the link does in between.
+  for (const [call, rate] of [[c, 16000], [d, 8000]] as const) assert.deepEqual([...new Set(call.audio().map(m => m.realtimeInput.audio.mimeType))], ['audio/pcm;rate=' + rate]);
+  d.t.close(); fresh();
 });
 test('half rate keeps the voice and removes what would fold back', () => {
   const run = (hz: number) => { const h = new HalfRate(); let out = Buffer.alloc(0); for (let k = 0; k < 8; k++) out = Buffer.concat([out, Buffer.from(h.process(pcm(tone(hz), 1023, k * 1023)), 'base64')]);

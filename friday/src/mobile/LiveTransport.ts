@@ -13,7 +13,7 @@ export interface MobileLiveBridge { startLive(id: string): void; endLive(): void
  * handoff: an automatic reconnect is replacing this connection, so closing it must not end the phone's
  * call service (which keeps FRIDAY running while she is in the background); the next connection reuses it.
  */
-export const liveResume = { handle: '', resuming: false, handoff: false, off: (() => { try { return localStorage.getItem('friday.resumeOff') === '1'; } catch { return false; } })(),
+export const liveResume = { handle: '', resuming: false, /** Sample rate of the conversation a handle belongs to: resuming keeps it. */ rate: 0, handoff: false, off: (() => { try { return localStorage.getItem('friday.resumeOff') === '1'; } catch { return false; } })(),
   // Without context compression Google ends a Live session after about 2 minutes once screen or camera images are
   // sent (15 minutes for voice only). The sliding window lifts both limits, so a shared screen does not end the call.
   compressOff: (() => { try { return localStorage.getItem('friday.compressOff') === '1'; } catch { return false; } })() };
@@ -58,7 +58,9 @@ export class MobileLiveTransport implements AudioSocket {
   private timeout: ReturnType<typeof setTimeout>;
   private receiveChain = Promise.resolve();
   // Microphone stream: paused between turns, so silence does not fill a slow link (or the model's memory).
-  private paused = false; private quietMs = 0; private tailMs = 900; private half: HalfRate | null = null;
+  private paused = false; private quietMs = 0; private tailMs = 900; 
+  /** Google ends the call (code 1007) when the sample rate changes, so the first sound of a connection decides it: null = 16 kHz. */
+  private half: HalfRate | null | undefined; private resumed = false;
   private sentAt = 0; private sentBytes = 0; private moved = 0; private movedAt = 0; private pictureAt = 0;
   private turnMs = 0; private askedAt = 0; private heardAt = 0;
   private pulse: ReturnType<typeof setInterval> | null = null;
@@ -86,7 +88,7 @@ export class MobileLiveTransport implements AudioSocket {
     this.socket = socket;
     socket.onopen = () => {
       if (this.readyState === 3) { socket.close(); return; }
-      this.readyState = 1;
+      this.readyState = 1; this.resumed = !liveResume.off && liveResume.resuming && !!liveResume.handle;
       socket.send(JSON.stringify({ setup: {
         model: 'models/' + value.model,
         generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: value.voice || 'Aoede' } } } },
@@ -186,15 +188,16 @@ export class MobileLiveTransport implements AudioSocket {
       this.voice(b64); return;
     }
     if (this.backlog > BACKLOG) liveLink.slow();
-    if (!heldTurn.open) {
-      this.turnMs = 0; this.askedAt = 0;
-      // The sample rate only changes between turns, never inside a sentence.
-      if (liveLink.weak) { this.half ??= new HalfRate(); this.half.reset(); } else this.half = null;
-    }
+    if (!heldTurn.open) { this.turnMs = 0; this.askedAt = 0; }
     this.paused = false; this.quietMs = 0; this.turnMs += ms;
     heldTurn.add(b64); this.voice(b64);
   }
+  /** Every sound of this connection goes through here, so all of it has the one rate. */
   private voice(b64: string) {
+    if (this.half === undefined) {
+      const rate = this.resumed && liveResume.rate ? liveResume.rate : liveLink.weak ? 8000 : 16000;
+      liveResume.rate = rate; this.half = rate === 8000 ? new HalfRate() : null;
+    }
     this.put('{"realtimeInput":{"audio":{"data":"' + (this.half ? this.half.process(b64) : b64) + '","mimeType":"audio/pcm;rate=' + (this.half ? 8000 : 16000) + '"}}}');
   }
   /** The user stopped: from now Google owes an answer. */
@@ -213,7 +216,6 @@ export class MobileLiveTransport implements AudioSocket {
   /** The last connection broke before FRIDAY answered: say the user's own words again, so they need not repeat themselves. */
   private sayAgain() {
     const chunks = heldTurn.take(); if (!chunks.length) return;
-    this.half = liveLink.weak ? new HalfRate() : null;
     for (const c of chunks) { heldTurn.add(c); this.turnMs += audioMs(c); this.voice(c); }
     this.put(AUDIO_END); this.paused = true; this.turnOver();
   }
@@ -227,7 +229,7 @@ export class MobileLiveTransport implements AudioSocket {
     const stuck = now - this.movedAt >= STUCK_MS && now - this.heardAt >= STUCK_MS;
     const silent = this.askedAt > 0 && heldTurn.waiting && now - this.askedAt >= NO_ANSWER_MS && now - replacedAt >= REPLACE_EVERY_MS;
     if (stuck || silent) { if (silent) replacedAt = now; liveLink.slow(); this.fail('The Live audio connection failed during the call. Check your network and Gemini Live access.'); return; }
-    if (now - this.sentAt >= KEEP_ALIVE_MS && !heldTurn.open) { this.put('{"realtimeInput":{"audio":{"data":"' + SILENCE + '","mimeType":"audio/pcm;rate=16000"}}}'); this.put(AUDIO_END); this.paused = true; }
+    if (now - this.sentAt >= KEEP_ALIVE_MS && !heldTurn.open) { this.voice(SILENCE); this.put(AUDIO_END); this.paused = true; }
   }
   /**
    * Gemini 3.8 Live, 4 Live and Gemini Live 1 run functions in the background by default and may hold a result back until they have
