@@ -26,6 +26,8 @@ import { TextConversation } from '../memory/textConversation';
 import { parseCharacterCommand } from '../shared/character/commands';
 import { AGENTS } from "../mission/agents";
 import { MissionControl } from "../mission/control";
+import { Arsenal } from "../arsenal/arsenal";
+import { ArsenalDesk } from "../arsenal/desk";
 import { MissionDesk } from "../mission/node/desk";
 import { nodePorts } from "../mission/node/ports";
 import { MissionFiles } from "../mission/node/store";
@@ -99,6 +101,8 @@ export class MyraaRuntime {
   readonly manager: TaskManager;
   /** Zero Gravity: several agents, one verified mission (docs/ZERO_GRAVITY.md). */
   readonly missions: MissionDesk;
+  /** PROJECT CYBER ARSENAL: defensive security scans of registered targets (docs/CYBER_ARSENAL.md). */
+  readonly arsenal: ArsenalDesk;
   readonly presence = new UserPresenceEngine();
   readonly conversation = new ConversationPresenceEngine();
   readonly social = new SocialState();
@@ -166,9 +170,16 @@ export class MyraaRuntime {
       },
       maxSteps: this.currentSettings.autonomy.maxSteps,
     });
+    this.arsenal = new ArsenalDesk(new Arsenal({ dataDir, confirmations: this.confirmations, audit: this.audit, getSecret: (name) => options.getSecret(name) ?? "", setSecret: options.setSecret }), this.confirmations);
+    const services = options.missionServices, scan = this.arsenal;
+    const missionServices: MissionPorts["services"] = {
+      list: () => [...(services?.list() ?? []), ...(scan.arsenal.targets().length ? [scan.service] : [])],
+      call: (id, input, signal) => id === scan.service.id ? scan.callService(input, signal) : services ? services.call(id, input, signal) : Promise.reject(new Error("This service is not connected.")),
+      find: (text) => services?.find(text) ?? [],
+    };
     this.missions = new MissionDesk(new MissionControl(nodePorts({
       router: this.router, permissions: this.permissions, confirmations: this.confirmations, audit: this.audit, manager: this.manager, tasks: this.tasks, callAgent: options.callAgent, dataDir,
-      services: options.missionServices, workflows: options.missionWorkflows,
+      services: missionServices, workflows: options.missionWorkflows,
     }), new MissionFiles(dataDir), rootScope), this.confirmations);
     this.utilities = new UtilityScheduler(dataDir, (event) => this.onUtilityFired(event));
     this.poses = new PoseStore(dataDir);
@@ -191,6 +202,7 @@ export class MyraaRuntime {
       this.poses.initialize(),
       this.textChat.initialize(),
       this.missions.control.initialize(),
+      this.arsenal.arsenal.initialize(),
     ]);
     this.missedUtilities = await this.utilities.initialize();
     this.applySettings(this.currentSettings);
@@ -216,6 +228,11 @@ export class MyraaRuntime {
       this.speakTaskEvent(ok ? "done" : "failed", ok ? "Mission mukammal ho gaya." : "Mission poora nahi ho saka.", `${mission.objective.slice(0, 160)}. ${mission.report}`, "normal");
       if (ok) void this.options.remember(`Mission completed: ${mission.objective.slice(0, 200)}. Files are in ${mission.folder}.`, "episodic", 0.6).catch(() => {});
     });
+    this.arsenal.arsenal.onEnd = (done) => {
+      if (done.state === "CANCELLED" || done.by === "mission") return;
+      const bad = done.counts.critical + done.counts.high;
+      this.speakTaskEvent(done.state === "FAILED" ? "failed" : "done", done.state === "FAILED" ? "Security scan nahi chal saka." : done.state === "PARTIAL" ? "Security scan khatam hua, magar kuch checks nahi chale." : bad ? `Security scan mukammal. ${bad} baray khatre nazar aaye.` : "Security scan mukammal. Koi bara khatra nazar nahi aaya.", `${done.name}: ${done.state}. ${done.report}`, "normal");
+    };
     this.missions.control.echo.subscribe(() => appEvents.publish("echo.changed", {}));
     this.missions.control.echo.onEnd = (job) => {
       if (job.state === "CANCELLED" || job.by === "mission") return;
@@ -414,6 +431,7 @@ export class MyraaRuntime {
     // First the queue, or the next mission would start as soon as this one stops.
     this.missions.control.cancelAll(reason);
     this.missions.control.echo.cancelAll(reason);
+    this.arsenal.arsenal.cancelAll();
     const count = this.manager.stopAll(reason);
     rootScope.cancelChildren(reason);
     this.audit.record(null, "system", `Emergency stop (${reason})`);
@@ -655,6 +673,9 @@ export class MyraaRuntime {
         default: throw new Error("Unknown action.");
       }
     }));
+
+    // Project Cyber Arsenal
+    this.arsenal.routes(app, wrap as never);
 
     // confirmations & permissions
     app.get("/api/confirmations", wrap(() => this.confirmations.list()));

@@ -1,5 +1,6 @@
 /** What the owner's words mean on the golden home: a dashboard, something for the phone, or work that opens its own tab. */
 import { fileToPhone } from '../../link/fileWords';
+import { arsenalWords } from '../../arsenal/words';
 import { missionGoal, skillGoal } from '../../mission/words';
 
 export type PhoneKind = 'ring' | 'call' | 'open_app' | 'play_youtube' | 'torch';
@@ -18,6 +19,8 @@ export type Order =
   | { do: 'mission'; text: string }
   /** Echo's page, and what Friday should learn when that was said. */
   | { do: 'echo'; text: string }
+  /** Cyber Arsenal, and what to scan when that was said. */
+  | { do: 'arsenal'; scan?: string; profile?: string }
   | { do: 'save'; kind: 'note' | 'plan'; text: string; time: string }
   | { do: 'tab'; tab: NewTab };
 
@@ -55,6 +58,7 @@ export function readOrder(raw: string): Order | null {
   if (/^(?:show )?my phone$/.test(q)) return { do: 'show', view: 1 };
   if (/^(?:where(?:'s| is)|find|ring) my phone$|^(?:mera )?phone (?:kahan|kidhar) hai$|^(?:mera )?phone (?:dhoondo|bajao)$/.test(q)) return { do: 'phone', kind: 'ring', text: '', on: true };
   if (/^(?:show |open )?(?:me )?(?:my |the )?(?:echo|skills|friday'?s skills)(?: kholo| dikhao)?$/.test(q)) return { do: 'echo', text: '' };
+  const sec = arsenalWords(raw); if (sec) return 'open' in sec ? { do: 'arsenal' } : { do: 'arsenal', scan: sec.scan, profile: sec.profile };
   const want = skillGoal(raw); if (want !== null) return { do: 'echo', text: want.length < 4 ? '' : want };
   const goal = missionGoal(raw); if (goal !== null) return { do: 'mission', text: goal };
   const file = fileToPhone(text); if (file !== null) return { do: 'file', text: file };

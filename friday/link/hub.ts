@@ -8,6 +8,8 @@ import { DayStore } from './dayStore';
 import { fileToPhone } from './fileWords';
 import { findFiles, selectedFiles } from './findFile';
 import { PhoneLink, type PhoneLinkOptions, type PhoneResult } from './phoneLink';
+import { ARSENAL_TOOL, type ArsenalDesk } from '../arsenal/desk';
+import { arsenalWords } from '../arsenal/words';
 import type { MissionDesk } from '../mission/node/desk';
 import { missionGoal, skillGoal } from '../mission/words';
 
@@ -18,11 +20,13 @@ export class JarvisHub {
   readonly day: DayStore; readonly phone: PhoneLink;
   private tabsSeen = 0;
   private last = os.cpus().map(c => c.times); private cpu = 0;
-  constructor(private readonly o: Omit<PhoneLinkOptions, 'items' | 'missions'> & { missions?: MissionDesk }, private readonly get: typeof fetch = fetch) {
+  constructor(private readonly o: Omit<PhoneLinkOptions, 'items' | 'missions' | 'arsenal'> & { missions?: MissionDesk; arsenal?: ArsenalDesk }, private readonly get: typeof fetch = fetch) {
     this.day = new DayStore(o.dataDir); this.phone = new PhoneLink({ ...o, items: this.day, runAsk: async text => {
       const f = fileToPhone(text, true); if (f !== null) return (await this.sendFile(f)).message;
       const want = o.missions ? skillGoal(text) : null;
       if (want !== null) { if (want.length < 4) return 'Say what the skill should do.'; o.missions!.control.echo.learn(want); return 'ECHO started on the PC. It is not learned yet; the Echo page shows how far it is.'; }
+      const sec = o.arsenal ? arsenalWords(text) : null;
+      if (sec && 'scan' in sec) try { const s = await o.arsenal!.startByWords(sec.scan, sec.profile, 'phone'); return `${s.name} started on the PC. You can watch it in Settings, Cyber Arsenal.`; } catch (e) { return e instanceof Error ? e.message : String(e); }
       const goal = o.missions ? missionGoal(text) : null; if (!goal) return o.runAsk(text);
       o.missions!.start(goal, 'phone'); return 'The mission started on the PC. You can follow it here.';
     } });
@@ -86,6 +90,7 @@ export class JarvisHub {
     try {
       if (name === MISSION_TOOL && a.action === 'learn') this.openTab({ kind: 'echo' });
       if (name === MISSION_TOOL) return (['learn', 'skills', 'use_skill'].includes(String(a.action)) ? await this.o.missions?.echoVoice(a) : this.o.missions?.voice(a)) ?? { ok: false, error: 'Missions are not available.' };
+      if (name === ARSENAL_TOOL) { if (a.action === 'open' || a.action === 'scan') this.openTab({ kind: 'arsenal' }); return a.action === 'open' ? { ok: true, result: 'Cyber Arsenal is open on the screen of FRIDAY.' } : await this.o.arsenal?.voice(a) ?? { ok: false, error: 'Cyber Arsenal is not available.' }; }
       if (name === 'openFridayTab') {
         const text = String(a.text || '').trim().slice(0, 12_000); if (!text && a.kind !== 'youtube') return { ok: false, error: 'Say what to open.' };
         return this.openTab({ kind: String(a.kind || ''), title: String(a.title || '').slice(0, 80), text }) ? { ok: true, result: 'Opened as a tab on the screen of FRIDAY.' } : { ok: false, error: "FRIDAY's tab screen is not open. Use openWebsite or a search tool instead." };

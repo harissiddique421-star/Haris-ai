@@ -646,6 +646,8 @@ public class MainActivity extends Activity {
     @JavascriptInterface public void pcSendFile() { runOnUiThread(() -> { try { startActivity(PcShareActivity.choose(MainActivity.this)); } catch (RuntimeException e) { emit(json("type", "pc", "message", "The file list did not open.", "state", PcLink.state(MainActivity.this))); } }); }
     @JavascriptInterface public void pcSkills(String json) { PcLink.skills(MainActivity.this, json); }
     @JavascriptInterface public String pcSkillsTake() { return PcLink.takeSkills(); }
+    @JavascriptInterface public void pcArsenal(String ask, boolean now) { PcLink.arsenal(MainActivity.this, ask, now); }
+    @JavascriptInterface public String pcArsenalTake() { return PcLink.takeArsenal(); }
     @JavascriptInterface public void pcMission(String id, String act) { PcLink.mission(MainActivity.this, id, act); }
     /** Missions on this phone (MissionPhone.java). The answer comes back as a "mission" event. */
     @JavascriptInterface public void missionCall(String id, String raw) { MissionPhone.call(id, raw, prefs.getString("model", "gemini-3.5-flash"), MainActivity.this::readKey, MainActivity.this::emit); }

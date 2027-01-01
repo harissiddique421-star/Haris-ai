@@ -80,7 +80,11 @@ export function useAppEvents(enabled = true): AppEventsState {
       }
     };
 
+    const arsenal = (detail: unknown) => window.dispatchEvent(new CustomEvent('friday:arsenal', { detail }));
     const handle = (type: string, payload: unknown) => {
+      // Hundreds of these can come in a second, so they do not touch the state of the app.
+      if (type === 'arsenal.event') return void arsenal({ type: 'event', e: payload });
+      if (type === 'arsenal.changed') return void arsenal({ type: 'changed' });
       if (type === 'character.command') window.dispatchEvent(new CustomEvent('myraa:character-command', { detail: payload }));
       if (type === 'tab.open') window.dispatchEvent(new CustomEvent('friday:tab', { detail: payload }));
       setState((s) => {
@@ -129,7 +133,7 @@ export function useAppEvents(enabled = true): AppEventsState {
       socket.onopen = () => {
         retry = 0;
         setState((s) => ({ ...s, connected: true }));
-        void resync();
+        void resync(); arsenal({ type: 'online' });
       };
       socket.onmessage = (message) => {
         try {
@@ -140,7 +144,7 @@ export function useAppEvents(enabled = true): AppEventsState {
         }
       };
       socket.onclose = () => {
-        setState((s) => ({ ...s, connected: false }));
+        setState((s) => ({ ...s, connected: false })); arsenal({ type: 'offline' });
         if (disposed) return;
         const delay = Math.min(30_000, 1000 * 2 ** retry++);
         timer = setTimeout(connect, delay);

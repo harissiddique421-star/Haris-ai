@@ -625,6 +625,7 @@ async function startServer() {
     dataDir: COGNITION_DATA_DIR,
     secrets: secretStore,
     missions: runtime.missions,
+    arsenal: runtime.arsenal,
     log: (line) => logStartup(line),
     runAsk: async (text) => {
       const reply = await runtime.textChat.send(text);
