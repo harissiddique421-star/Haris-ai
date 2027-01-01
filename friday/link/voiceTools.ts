@@ -1,0 +1,29 @@
+/** The live voice's tools for the golden home: work tabs on this screen, the connected phone, and the shared day. */
+import { Type } from '@google/genai';
+import { DAY_TOOL, PHONE_TOOL } from './hub';
+
+export const TAB_TOOL = 'openFridayTab';
+export const HUB_TOOLS = new Set([TAB_TOOL, PHONE_TOOL, DAY_TOOL]);
+export const TAB_KINDS = ['website', 'youtube', 'search', 'chart', 'writing'] as const;
+
+const text = (description: string) => ({ type: Type.STRING, description });
+export const HUB_TOOL_DECLARATIONS = [
+  { name: TAB_TOOL, description: "Open the user's work as a new tab on FRIDAY's own screen: a website, YouTube results, a web search, a price chart with advice, or a finished piece of writing (letter, email, list, answer).",
+    parameters: { type: Type.OBJECT, properties: { kind: { type: Type.STRING, enum: [...TAB_KINDS] }, text: text('website: its name or address. youtube and search: what to look for. chart: the market, like gold or BTC. writing: the whole finished text.'), title: text('A short English title, for writing.') }, required: ['kind', 'text'] } },
+  { name: PHONE_TOOL, description: "Do something on the user's own connected phone. call rings a contact or number from the phone. copy puts text on the phone's clipboard. status tells whether it is connected and its battery.",
+    parameters: { type: Type.OBJECT, properties: { action: { type: Type.STRING, enum: ['status', 'ring', 'stop_ring', 'call', 'open_app', 'play_youtube', 'torch', 'say', 'copy'] }, text: text('Who to call, which app, what to play, say or copy.'), on: { type: Type.BOOLEAN, description: 'For torch.' } }, required: ['action'] } },
+  { name: DAY_TOOL, description: "The user's plan for a day, weekly goals and notes, shared with their phone.",
+    parameters: { type: Type.OBJECT, properties: { command: { type: Type.STRING, enum: ['list', 'add', 'done', 'delete'] }, kind: { type: Type.STRING, enum: ['plan', 'goal', 'note'] }, text: text('The item, or words from it.'), day: text('YYYY-MM-DD, for a plan; today when left out.'), time: text('HH:MM, 24 hours, for a plan.'), id: text('From list, when several match.') }, required: ['command'] } },
+];
+
+/** `tabs`: the golden home is open, so websites belong there and not in the Windows browser. */
+export const hubInstructions = (tabs: boolean) => [
+  'FRIDAY SCREEN, PHONE AND DAY:',
+  ...(tabs ? [
+    `- FRIDAY's own screen is open and shows each piece of work as its own tab. For "open YouTube", "play ...", "open <website>", "search ..." and "show the gold chart" call ${TAB_TOOL} once. Use openWebsite, searchYouTube, searchGoogle or searchWeb only when the user says "in my browser" or "in Chrome", or when the page must be clicked or filled in for them.`,
+    `- When the user asks you to write something (a letter, email, application, list), write it completely and put it in ${TAB_TOOL} with kind "writing"; then say one short line, do not read it all aloud.`,
+    '- Work given to startTask gets its own tab by itself.',
+  ] : []),
+  `- "Call Ali from my phone", "where is my phone", "open WhatsApp on my phone" → ${PHONE_TOOL}. Call someone only when the user asked for it in this conversation. Say what the phone answered; never claim it worked when it did not.`,
+  `- Today's plan, goals and notes → ${DAY_TOOL}. Delete only what the user clearly named.`,
+].join('\n');
