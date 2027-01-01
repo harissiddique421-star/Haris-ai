@@ -1,0 +1,179 @@
+/* The golden home, taken over from the approved sample. Everything is under .gold, so the rest of the app keeps its own look. */
+.gold { position:relative; height:100%; overflow:auto; box-sizing:border-box; padding:24px 40px 26px; display:flex; flex-direction:column; background:radial-gradient(60% 70% at 50% 48%,#2c1503 0%,#120800 55%,#060300 100%); color:#ffe2b3; font-family:'Saira Semi Condensed',sans-serif; font-size:18px; line-height:1.4; }
+.gold .sky { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
+.gold > *:not(.sky):not(.wake) { position:relative; }
+.gold .hub { flex:1; display:grid; grid-template-columns:minmax(0,1fr) minmax(0,600px) minmax(0,1fr); align-items:stretch; gap:84px; }
+.gold .hub>.core { align-self:center; }
+.gold .side { display:flex; flex-direction:column; justify-content:space-around; gap:18px; }
+.gold .card { display:block; box-sizing:border-box; width:100%; text-align:left; border:1px solid #8a5318; border-radius:16px; background:rgba(22,10,1,.9); padding:14px 20px 16px; min-height:150px; animation:gold-lit .7s ease-out both; }
+.gold .card:hover { border-color:#ffb85a; background:rgba(44,21,3,.94); }
+.gold .card h3 { margin:0 0 8px; font-size:22px; font-weight:400; color:#fff3dd; }
+@keyframes gold-lit { from{opacity:0;border-color:#fff3dd;box-shadow:0 0 40px #ff9d2e} }
+.gold .mini { display:flex; align-items:center; gap:12px; min-height:30px; }
+.gold .mini .meter { flex:1; width:auto; }
+.gold .mini b { white-space:nowrap; margin-left:auto; font-weight:500; color:#fff3dd; }
+.gold .talk { display:flex; flex-direction:column; align-items:center; gap:12px; text-align:center; }
+.gold .talk p { font-size:25px; font-weight:300; line-height:1.3; color:#fff3dd; min-height:33px; }
+.gold .talk .field { width:min(560px,100%); margin:0; }
+.gold.asleep .side, .gold.asleep .node, .gold.asleep .talk { visibility:hidden; }
+.gold.asleep .card, .gold.asleep .node { animation:none; }
+.gold .hub .node { animation:gold-pop .6s cubic-bezier(.2,1.5,.5,1) both; }
+@keyframes gold-pop { from{opacity:0;scale:.2} }
+.gold>.wake { position:absolute; left:0; right:0; bottom:30px; display:flex; flex-direction:column; align-items:center; gap:10px; text-align:center; }
+.gold .wake h2 { font-size:34px; }
+.gold .wake .btn { min-width:180px; }
+.gold .talk .field .btn { white-space:nowrap; }
+.gold .tabs { display:flex; gap:8px; flex:1; min-width:0; overflow-x:auto; padding:2px; }
+.gold .tab { display:flex; align-items:center; flex:0 1 auto; min-width:74px; border:1px solid #6b3f10; border-radius:12px; background:#140900; animation:gold-tabin .35s cubic-bezier(.2,1.4,.5,1) both; }
+.gold .tab button { border:0; background:none; min-height:40px; padding:0 14px; min-width:0; max-width:210px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.gold .tab .x { padding:0 12px 0 2px; color:#e0b074; }
+.gold .tab .x:hover { color:#fff; }
+.gold .tab.on { background:#3a1f06; border-color:#ffb85a; }
+@keyframes gold-tabin { from{opacity:0;transform:translateY(14px) scale(.8)} }
+.gold .work { flex:1; display:grid; grid-template-columns:minmax(0,1fr) 340px; gap:36px; margin-top:20px; }
+.gold .win { display:flex; flex-direction:column; border:1px solid #b06a1c; border-radius:18px; background:rgba(20,9,1,.94); padding:26px 32px 28px; min-height:520px; box-sizing:border-box; animation:gold-open .55s cubic-bezier(.2,.9,.25,1) both; transform-origin:100% 40%; }
+@keyframes gold-open { from{opacity:0;transform:scale(.12);border-radius:200px;box-shadow:0 0 90px #ff9d2e} }
+.gold .win.w2 { animation-name:gold-open2; }
+@keyframes gold-open2 { from{opacity:0;transform:scale(.12);border-radius:200px;box-shadow:0 0 90px #ff9d2e} }
+.gold .did { display:flex; flex-wrap:wrap; gap:6px 26px; margin:14px 0 22px; color:#e0b074; }
+.gold .did span { animation:gold-lit .5s both; }
+.gold .paper { white-space:pre-wrap; font-size:20px; line-height:1.55; color:#fff3dd; max-width:62ch; min-height:260px; }
+.gold .huge { font-size:clamp(70px,12vw,150px); font-weight:300; color:#fff3dd; line-height:1.1; font-variant-numeric:tabular-nums; }
+.gold .tiles { display:grid; grid-template-columns:repeat(auto-fill,minmax(210px,1fr)); gap:20px; }
+.gold .tile { display:block; text-align:left; border:0; background:none; padding:0; animation:gold-lit .5s both; }
+.gold .tile i { display:flex; align-items:center; justify-content:center; aspect-ratio:16/9; border-radius:12px; background:radial-gradient(circle at 50% 50%,#8a4a10,#2c1503); margin-bottom:8px; }
+.gold .tile:hover i { background:radial-gradient(circle at 50% 50%,#c96f12,#3a1f06); }
+.gold .helper { display:flex; flex-direction:column; justify-content:center; }
+.gold .helper .core { max-width:310px; align-self:center; }
+.gold .helper .field { flex-wrap:wrap; }
+.gold .helper .field input { flex:1 1 100%; }
+.gold .stage { flex:1; display:grid; grid-template-columns:minmax(0,1fr) minmax(0,690px) minmax(0,1fr); align-items:center; gap:20px; }
+.gold .core { position:relative; width:100%; aspect-ratio:1; }
+.gold .core canvas { position:absolute; inset:0; width:100%; height:100%; }
+.gold .node { position:absolute; transform:translate(-50%,-50%); width:104px; height:104px; border-radius:50%; border:1px solid #ffb85a; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:4px; font-size:16px; }
+.gold .node:hover { box-shadow:0 0 0 4px #b06a1c; }
+.gold h2 { font-size:44px; font-weight:300; line-height:1.05; color:#fff3dd; }
+.gold .soft { color:#e0b074; }
+.gold .line { display:flex; align-items:center; gap:12px; min-height:46px; border:0; border-bottom:1px solid #6b3f10; width:100%; background:none; text-align:left; padding:0; }
+.gold button.line:hover { color:#fff; }
+.gold .line b { font-weight:500; color:#fff3dd; }
+.gold .tick { width:20px; height:20px; box-sizing:border-box; border:1.5px solid #ffb85a; border-radius:50%; flex:none; }
+.gold .btn { border:1px solid #ffb85a; background:#1a0d02; border-radius:24px; padding:0 20px; min-height:46px; }
+.gold .btn:hover { background:#3a1f06; }
+.gold .btn.main { background:#ffb85a; color:#1a0d02; font-weight:500; }
+.gold .btn.main:hover { background:#ffd08a; }
+.gold .field { display:flex; gap:10px; margin-top:16px; }
+.gold .field input { flex:1; min-width:0; min-height:46px; box-sizing:border-box; border:1px solid #b06a1c; border-radius:24px; background:#0d0601; padding:0 18px; color:#fff3dd; }
+.gold .field input::placeholder { color:#c99a5e; }
+.gold .row { display:flex; flex-wrap:wrap; gap:10px; margin-top:18px; }
+.gold .meter { width:110px; height:5px; background:#4a2a0a; border-radius:3px; overflow:hidden; }
+.gold .meter i { display:block; height:100%; background:#ffb85a; }
+.gold .dot { width:10px; height:10px; margin-right:-6px; box-sizing:border-box; border-radius:50%; border:1px solid #ffb85a; }
+.gold .code { font-size:31px; color:#fff3dd; letter-spacing:.04em; margin:14px 0 6px; white-space:nowrap; }
+.gold .boot { flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:14px; text-align:center; }
+.gold .boot .core { width:min(520px,80vw); }
+@keyframes gold-wave { from{transform:scaleY(.25)} }
+.gold .bar { width:5px; border-radius:3px; background:#ffb85a; animation:gold-wave .7s ease-in-out infinite alternate; }
+@media(max-width:1380px) {
+.gold .hub { grid-template-columns:minmax(0,1fr) minmax(0,520px) minmax(0,1fr); gap:56px; }
+.gold .node { width:92px; height:92px; }
+}
+@media(max-width:1100px) {
+.gold .work { grid-template-columns:minmax(0,1fr); }
+.gold .tabs { order:9; flex-basis:100%; }
+.gold .win { min-height:0; padding:20px; }
+.gold .hub { grid-template-columns:minmax(0,1fr); gap:34px; }
+.gold .hub>.core { order:-1; width:100%; max-width:600px; justify-self:center; margin:30px 0 10px; }
+.gold .side { gap:34px; }
+.gold .talk { margin-top:30px; }
+.gold.asleep .side, .gold.asleep .talk { display:none; }
+.gold .stage { grid-template-columns:minmax(0,1fr); gap:30px; }
+.gold .stage .core { order:-1; max-width:640px; margin:34px auto 20px; }
+}
+@media(max-width:560px) {
+.gold { padding:20px; }
+.gold .node { width:72px; height:72px; font-size:13px; }
+.gold .code { font-size:28px; }
+}
+@media(prefers-reduced-motion:reduce) {
+.gold .card, .gold .hub .node, .gold .win, .gold .tab, .gold .tile, .gold .did span { animation:none; }
+.gold .bar { animation:none; }
+}
+
+/* ---- what the real app needs beyond the sample */
+.gold { position: fixed; inset: 0; z-index: 35; user-select: text; text-align: left; }
+.gold h1, .gold h2, .gold h3, .gold p { margin: 0; }
+.gold button, .gold input, .gold a { font: inherit; color: inherit; cursor: pointer; }
+.gold input { cursor: text; }
+.gold button:disabled { opacity: .45; cursor: default; }
+.gold .btn.main { color: #1a0d02; }
+.gold .btn { display: inline-flex; align-items: center; justify-content: center; flex: none; text-decoration: none; }
+.gold :focus-visible { outline: 2px solid #fff3dd; outline-offset: 2px; }
+.gold header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 24px; min-height: 48px; }
+.gold h1 { font-size: 30px; font-weight: 500; color: #fff3dd; }
+.gold .tools { display: flex; align-items: center; gap: 20px; white-space: nowrap; }
+.gold .tools button { border: 0; background: none; min-height: 40px; padding: 0; color: #e0b074; }
+.gold .tools button:hover { color: #fff3dd; }
+.gold .ringed { display: flex; align-items: center; gap: 18px; }
+.gold .ringed b { display: block; font-weight: 500; color: #fff3dd; }
+.gold .ringed svg { flex: none; }
+.gold .mini > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gold .mini .meter { min-width: 60px; }
+.gold .node { background: #1a0d02; color: #ffe2b3; }
+.gold .node.on { background: #ffb85a; color: #1a0d02; }
+.gold .stage > section { min-width: 0; max-height: calc(100vh - 130px); overflow: auto; padding: 2px 6px 2px 2px; }
+.gold .stage h2 { margin-top: 20px; }
+.gold .sub { margin: 10px 0 16px !important; }
+.gold .says { margin: 6px 0 14px !important; min-height: 92px; max-height: 260px; overflow: auto; font-size: 24px; line-height: 1.3; font-weight: 300; color: #fff3dd; overflow-wrap: anywhere; }
+.gold .line > span:first-child:not(.tick):not(.dot), .gold .line .grow > span:first-child:not(.tick):not(.dot), .gold .line .tick + span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.gold .line b { text-align: right; }
+.gold .grow { flex: 1; display: flex; align-items: center; gap: 12px; min-width: 0; min-height: 46px; border: 0; background: none; text-align: left; padding: 0; }
+.gold .grow:hover { color: #fff; }
+.gold .grow b { width: 56px; }
+.gold .line .x { border: 0; background: none; min-height: 40px; padding: 0 6px; color: #c99a5e; }
+.gold .line .x:hover { color: #fff; }
+.gold .tick.full, .gold .dot.full { background: #ffb85a; }
+.gold .tick.half { background: #6b3f10; }
+.gold .struck { text-decoration: line-through; }
+.gold .field input.time { flex: 0 0 132px; color-scheme: dark; }
+.gold .field input:focus-visible { outline-offset: 0; }
+.gold .work { min-height: 0; }
+.gold .wins { display: grid; grid-template-columns: minmax(0, 1fr); min-height: 0; }
+.gold .win { grid-area: 1 / 1; max-height: calc(100vh - 130px); overflow: auto; }
+.gold .win.web { padding: 14px 16px 16px; }
+.gold .win.web .win-head h2 { font-size: 24px; }
+.gold .win-head { display: flex; align-items: center; justify-content: space-between; gap: 20px; }
+.gold .win-head h2 { font-size: 34px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Hidden, never removed: a removed page would load again. */
+.gold .away { visibility: hidden; pointer-events: none; }
+.gold .work.away { position: absolute; left: 40px; right: 40px; top: 72px; bottom: 26px; margin: 0; }
+.gold .bar-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 14px 0; }
+.gold .bar-row .btn { min-height: 40px; padding: 0 16px; }
+.gold .bar-row .where { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gold .web-box { flex: 1; min-height: 380px; display: flex; border-radius: 10px; overflow: hidden; background: #fff; }
+.gold .web-box webview { flex: 1; width: 100%; height: 100%; }
+.gold .chart { display: block; width: 100%; height: 320px; flex: none; }
+.gold .meter.wide { width: 100%; height: 6px; margin: 18px 0; }
+.gold .alert { border: 1px solid #ff9d7a; border-radius: 12px; background: #2b0d04; color: #ffd9c9; padding: 10px 16px; margin: 12px 0; }
+.gold .busy { display: inline-block; width: 8px; height: 8px; margin-right: 8px; border-radius: 50%; background: #ffb85a; animation: gold-busy 1s ease-in-out infinite alternate; }
+@keyframes gold-busy { from { opacity: .25; } }
+.gold .helper { max-height: calc(100vh - 130px); }
+.gold .helper .field .btn { flex: 1; }
+.gold .core > canvas { pointer-events: none; }
+@media (max-height: 820px) { .gold { padding-top: 14px; padding-bottom: 14px; } .gold .card { min-height: 0; } .gold .hub > .core { width: min(100%, 62vh); justify-self: center; } .gold .helper .core { max-width: 210px; } }
+@media (max-width: 1100px) { .gold .stage > section, .gold .win, .gold .helper { max-height: none; } .gold .hub > .core { width: 100%; } }
+[data-ui-motion="reduced"] .gold * { animation: none !important; }
+.gold .talk .field { width: min(720px, 100%); }
+.gold .stage .field { flex-wrap: wrap; }
+.gold .stage .field input[name="t"] { flex: 1 1 100%; }
+.gold .stage > section:first-child .field input[name="t"] { flex: 1 1 200px; }
+.gold .win { height: 100%; }
+.gold > * { flex-shrink: 0; }
+@media (min-width: 1101px) { .gold > .work { flex-shrink: 1; } }
+.gold, .gold * { scrollbar-color: #8a5318 transparent; scrollbar-width: thin; }
+.gold .tab .x { flex: none; text-overflow: clip; }
+@media (min-width: 1101px) { .gold .stage .core { width: min(100%, calc(100vh - 150px)); justify-self: center; } }
+@media (max-width: 1100px) { .gold .win { height: auto; } .gold .win.web { min-height: 70vh; } .gold .helper .core { display: none; } }
+
+.gold .hidden-file { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.gold label.btn { cursor: pointer; } .gold label.btn:focus-within { outline: 2px solid #ffe2ae; outline-offset: 2px; }

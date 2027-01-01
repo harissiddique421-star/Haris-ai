@@ -25,6 +25,8 @@ export interface MyraaSettings {
   animations: boolean;
   /** Reflected character highlight amount: 0 (matte) .. 100 (strong). */
   characterShine: number;
+  /** The golden home with dashboards and work tabs; off shows the character view. */
+  goldenHome: boolean;
 }
 
 export const DEFAULT_SETTINGS: MyraaSettings = {
@@ -35,6 +37,7 @@ export const DEFAULT_SETTINGS: MyraaSettings = {
   sensitivity: 60,
   animations: true,
   characterShine: 50,
+  goldenHome: true,
 };
 
 const STORAGE_KEY = "myraa.settings.v2";

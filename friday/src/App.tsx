@@ -34,6 +34,7 @@ import { useAppEvents } from "./lib/useAppEvents";
 import { setCharacterRealism } from "./character/materials/AnimeMaterial";
 import { MyraaSettings, DEFAULT_SETTINGS, loadSettings, saveSettings } from "./lib/settingsStore";
 import { MyraaWakeWordDetector } from "./lib/wakeWord";
+import { GoldenHome } from './golden/GoldenHome';
 import { ConversationHistory } from './components/ConversationHistory';
 import { speakLocally } from './lib/localSpeech';
 import { parseDesktopCharacterCommand } from '../shared/character/desktopCommands';
@@ -716,6 +717,28 @@ export default function App() {
         />
       )}
 
+      {settings.goldenHome && (
+        <>
+          <GoldenHome
+            voice={state}
+            heard={userCaption}
+            said={modelCaption}
+            error={errorText}
+            tasks={events.tasks}
+            memories={memories.length}
+            onTalk={() => void handleToggleConnection()}
+            onClearError={() => setErrorText(null)}
+            onSettings={() => openSettings("general")}
+            onMemories={() => setShowMemoryDashboard(true)}
+            onClassic={() => handleSettingsChange({ goldenHome: false })}
+            onHistory={() => setShowTextHistory(true)}
+          />
+          {showTextHistory && <ConversationHistory onClose={() => setShowTextHistory(false)} />}
+        </>
+      )}
+
+      {/* The character view. It is not drawn behind the golden home, so the 3D scene costs nothing there. */}
+      {!settings.goldenHome && <>
       {/* Ambient Background Gradients matching Frosted Glass theme */}
       <div className="absolute top-[-10%] left-[-10%] w-[500px] h-[500px] bg-purple-900/15 rounded-full blur-[120px] pointer-events-none" />
       <div className="absolute bottom-[-10%] right-[-10%] w-[600px] h-[600px] bg-cyan-900/15 rounded-full blur-[150px] pointer-events-none" />
@@ -769,6 +792,14 @@ export default function App() {
           >
             <Brain size={14} />
             <span className="hidden sm:inline">RECALLS</span>
+          </button>
+
+          <button
+            onClick={() => handleSettingsChange({ goldenHome: true })}
+            className="flex items-center gap-1 text-amber-200 hover:text-white transition text-xs font-mono tracking-widest cursor-pointer"
+            title="Golden home with dashboards and work tabs"
+          >
+            <span>GOLDEN HOME</span>
           </button>
 
           <button
@@ -1022,6 +1053,7 @@ export default function App() {
 
 
       </footer>
+      </>}
 
       {/* Dynamic Floating Glassmorphic Screen Sharing Control Hub */}
       <AnimatePresence>
@@ -1164,7 +1196,7 @@ export default function App() {
       {/* What FRIDAY is doing on the PC, plus approval requests (always shown). */}
       <TaskHud
         events={events}
-        showHud={appSettings?.autonomy.showTaskHud ?? true}
+        showHud={!settings.goldenHome && (appSettings?.autonomy.showTaskHud ?? true)}
         emergencyShortcut={appSettings?.autonomy.emergencyShortcut}
       />
 

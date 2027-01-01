@@ -48,6 +48,9 @@ import { MyraaRuntime } from "./runtime/myraaRuntime";
 import { setConsolidationGenerator } from "./server_memory";
 import { assertSafeExternalUrl } from "./shared/netSafety";
 import * as nativeWin32 from "./native/win32";
+import { JarvisHub } from "./link/hub";
+import { publicTaskView, TERMINAL_STATES } from "./agent/taskSession";
+import { HUB_TOOLS, HUB_TOOL_DECLARATIONS, hubInstructions } from "./link/voiceTools";
 import { LIVE_AGENT_TOOL_DECLARATIONS, LIVE_AGENT_INSTRUCTIONS, LIVE_AGENT_TOOL_NAMES, handleLiveAgentTool } from "./voice/liveAgentTools";
 import { classifyVoiceFailure } from './voice/diagnostics';
 import { connectVoice } from './voice/connect';
@@ -604,6 +607,32 @@ async function startServer() {
     next();
   });
   runtime.registerRoutes(app);
+
+  // The golden home and the phone link (link/hub.ts). Work the phone asks for
+  // runs like typed work: the same chat, the same task engine, the same
+  // questions on this PC before anything risky.
+  const hub = new JarvisHub({
+    dataDir: COGNITION_DATA_DIR,
+    secrets: secretStore,
+    log: (line) => logStartup(line),
+    runAsk: async (text) => {
+      const reply = await runtime.textChat.send(text);
+      if (!reply.taskId) return reply.text;
+      const end = Date.now() + 15 * 60_000;
+      while (Date.now() < end) {
+        const task = runtime.tasks.get(reply.taskId);
+        if (!task || TERMINAL_STATES.has(task.state)) {
+          const view = task ? publicTaskView(task) : null;
+          const said = (value: unknown) => typeof value === "string" ? value : value && typeof value === "object" && "summary" in value ? String((value as { summary: unknown }).summary) : "";
+          return said(view?.result) || said(view?.error) || `The work ended: ${task?.state ?? "unknown"}.`;
+        }
+        await new Promise((resolve) => setTimeout(resolve, 1_000));
+      }
+      return "The PC is still working on it. Look at the PC for the result.";
+    },
+  });
+  await hub.initialize();
+  hub.registerRoutes(app);
 
   const callApiHubTool = async (
     tool: string,
@@ -1790,6 +1819,7 @@ async function startServer() {
       // service phrasing, so the live session receives this compact capability
       // contract instead.
       void baseInstructions;
+      const tabsOpen = hub.tabsOpen();
       const capabilityInstructions = [
         "CAPABILITIES AND OPERATING CONTRACT:",
         "- Use the declared browser and desktop tools when the user's request requires action. Execute safe multi-step work without asking for each routine step.",
@@ -1798,7 +1828,9 @@ async function startServer() {
         "- For unfamiliar desktop software, use observeDesktopState or viewScreen, take one bounded generic mouse/keyboard action, observe again, and verify the expected change. Never fire a long blind coordinate sequence; after two equivalent failures change strategy or report the blocker.",
         "- For external data such as weather, launches, countries, or IP information, searchApiCapabilities retrieves only relevant providers from FRIDAY's internal catalogue. Prefer READY_NO_AUTH and healthy providers; catalogue presence alone does not prove an API endpoint works.",
         "- For exchange-rate or money-conversion questions, call convertCurrency directly. It uses FRIDAY's verified no-key Frankfurter adapter; do not merely offer to Google the rate.",
-        "- Every website and video must open only in the user's actual Windows default browser. Never create, mention, or simulate an embedded projector, sandbox browser, virtual browser, iframe browser, or separate automation browser.",
+        tabsOpen
+          ? "- Websites and videos open as tabs on FRIDAY's own screen (openFridayTab), or in the user's Windows default browser when they ask for that. Never simulate any other browser."
+          : "- Every website and video must open only in the user's actual Windows default browser. Never create, mention, or simulate an embedded projector, sandbox browser, virtual browser, iframe browser, or separate automation browser.",
         "- A requested web search is one navigation action: call searchYouTube/searchGoogle/searchWeb directly and never call openWebsite first. These tools reuse the active default-browser tab, preventing blank or duplicate tabs.",
         "- Control the visible Chrome/Edge/default-browser window with viewScreen/readScreen, clickText, typeText, pressKey, hotkey, and scroll. For a visible video, inspect a fresh frame, read the complete visible title, clickText that full title, and verify the result before reporting success.",
         "- Never invent an API endpoint from a catalogue description. checkApiProvider checks documentation reachability only; actual calls require a verified declarative adapter.",
@@ -1838,7 +1870,7 @@ async function startServer() {
         : "";
       const finalInstructions = [
         formatSystemInstructionsWithMemories(
-          `${capabilityInstructions}\n\n${LIVE_AGENT_INSTRUCTIONS}\n\n${presenceInstructions}`,
+          `${capabilityInstructions}\n\n${LIVE_AGENT_INSTRUCTIONS}\n\n${hubInstructions(tabsOpen)}\n\n${presenceInstructions}`,
           memories,
         ),
         ...(voiceStyle ? [voiceStyle] : []),
@@ -1948,6 +1980,7 @@ async function startServer() {
             {
               functionDeclarations: [
                 ...LIVE_AGENT_TOOL_DECLARATIONS,
+                ...HUB_TOOL_DECLARATIONS,
                 {
                   name: "changeBackground",
                   description: "Changes the visual theme or atmospheric glow color of Friday's interface.",
@@ -2602,11 +2635,14 @@ async function startServer() {
               for (const fc of message.toolCall.functionCalls) {
                 console.log(`[Function Call]: ${fc.name} keys=[${Object.keys((fc.args || {}) as object).join(",")}]`);
 
-                if (LIVE_AGENT_TOOL_NAMES.has(String(fc.name))) {
+                if (LIVE_AGENT_TOOL_NAMES.has(String(fc.name)) || HUB_TOOLS.has(String(fc.name))) {
                   (async () => {
                     let output: Record<string, unknown>;
                     try {
-                      output = await handleLiveAgentTool(runtime, String(fc.name), (fc.args || {}) as Record<string, unknown>);
+                      output = HUB_TOOLS.has(String(fc.name))
+                        ? await hub.tool(String(fc.name), (fc.args || {}) as Record<string, unknown>)
+                        : await handleLiveAgentTool(runtime, String(fc.name), (fc.args || {}) as Record<string, unknown>);
+                      if (fc.name === "setReminder" && output.ok && (fc.args as { kind?: unknown } | undefined)?.kind === "timer") hub.openTab({ kind: "timer", id: output.id });
                     } catch (error) {
                       output = { error: error instanceof Error ? error.message : String(error) };
                     }
@@ -3186,6 +3222,7 @@ async function startServer() {
     desktopAgent.dispose();
     runtime.emergencyStop("shutdown");
     runtime.shutdown();
+    hub.phone.dispose();
     desktopPerception.stop();
     void cognition.shutdown().catch((error) =>
       logError(`COGNITION_SHUTDOWN_FAILED: ${error instanceof Error ? error.message : String(error)}`),

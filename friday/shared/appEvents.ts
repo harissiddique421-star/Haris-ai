@@ -22,6 +22,7 @@ export type AppEventType =
   | "utility.fired"
   | "character.cue"
   | "character.command"
+  | "tab.open"
   | "autonomy.stopped"
   | "dnd.changed"
   | "speech.say"

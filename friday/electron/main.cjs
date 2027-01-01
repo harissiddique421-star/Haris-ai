@@ -19,6 +19,7 @@
 const { app, BrowserWindow, Menu, shell, dialog, ipcMain, desktopCapturer, session, screen, Tray, nativeImage, globalShortcut, powerMonitor, Notification } = require('electron');
 const { CompanionManager } = require('./companion.cjs');
 const win32 = require('./win32.cjs');
+const { installFridayTabs } = require('./friday-tabs.cjs');
 const path = require('path');
 const http = require('http');
 const { spawn } = require('child_process');
@@ -346,6 +347,8 @@ function installCrashRecovery() {
     if (details.reason !== 'clean-exit') logCrash(`${details.type} process gone: ${details.reason} (exit ${details.exitCode})${details.name ? ` ${details.name}` : ''}`);
   });
   app.on('web-contents-created', (_event, contents) => {
+    // Websites in work tabs have their own errors, and FRIDAY's page shows them.
+    if (contents.getType() === 'webview') return;
     let hangTimer = null;
     // Page errors go to crash.log too (rate-limited), so a blank window
     // leaves a trace of why.
@@ -521,8 +524,10 @@ function createMainWindow() {
       contextIsolation: true,
       nodeIntegration: false,
       spellcheck: true,
+      webviewTag: true, // work tabs of the golden home; see friday-tabs.cjs
     },
   });
+  installFridayTabs(mainWindow, session);
 
   Menu.setApplicationMenu(null);
 

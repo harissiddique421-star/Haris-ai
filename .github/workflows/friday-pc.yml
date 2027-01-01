@@ -1,0 +1,83 @@
+name: Build Friday for Windows
+
+# Builds the Windows installer, installs it on a clean Windows machine and starts it once before it is offered.
+# Download: open the finished run > Artifacts > friday-pc. No key and no character model is inside.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "friday/**"
+      - "!friday/android/**"
+      - "!friday/src/mobile/**"
+      - ".github/workflows/friday-pc.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: friday-pc-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build, install and start Friday on Windows
+    runs-on: windows-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: friday
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: friday/package-lock.json
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: friday/desktop_agent/requirements.txt
+      - name: Install dependencies
+        run: |
+          npm ci --no-audit --no-fund
+          if ($LASTEXITCODE) { exit 1 }
+          python -m pip install -q -r desktop_agent/requirements.txt pyinstaller==6.16.0
+      - name: Check the PC screens and the phone link
+        run: |
+          npx tsc --noEmit
+          if ($LASTEXITCODE) { exit 1 }
+          npm run test:golden
+      - name: Build the helper that controls Windows
+        run: npm run build:agent
+      - name: Build the installer
+        env:
+          VITE_MYRAA_PUBLIC: "1"
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+        run: |
+          npm run build
+          if ($LASTEXITCODE) { exit 1 }
+          npm run build:launcher
+          if ($LASTEXITCODE) { exit 1 }
+          npx electron-builder --config electron-builder.public.yml --win nsis --publish never
+      - name: Install it and start it
+        run: |
+          $setup = (Get-ChildItem release-public -Filter '*-Setup-*.exe').FullName
+          Start-Process -Wait -FilePath $setup -ArgumentList '/S'
+          $exe = Get-ChildItem "$env:LOCALAPPDATA\Programs" -Recurse -Filter 'MYRAA-runtime.exe' | Select-Object -First 1
+          if (-not $exe) { throw 'The installer did not install the app.' }
+          $tools = Join-Path $env:RUNNER_TEMP 'tools'; New-Item -ItemType Directory $tools -Force | Out-Null
+          npm install --prefix $tools --no-save --no-audit --no-fund playwright@1.56.1
+          $env:PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD = '1'; $env:NODE_PATH = Join-Path $tools 'node_modules'
+          node scripts/check-windows-app.cjs $exe.FullName "$env:RUNNER_TEMP\screens"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: friday-pc-screens
+          path: ${{ runner.temp }}/screens
+      - uses: actions/upload-artifact@v4
+        with:
+          name: friday-pc
+          path: friday/release-public/*-Setup-*.exe
+          if-no-files-found: error

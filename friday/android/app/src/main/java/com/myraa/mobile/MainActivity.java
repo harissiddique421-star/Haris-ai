@@ -80,9 +80,24 @@ public class MainActivity extends Activity {
   private String personality;
   static final String DEFAULT_LIVE_MODEL = LiveModels.DEFAULT, OLD_LIVE_MODEL = "gemini-3.1-flash-live-preview";
 
+  /** FRIDAY on the PC asks this phone for something (Settings > PC). */
+  private final PcLink.Host pcHost = new PcLink.Host() {
+    public boolean front() { return visible; }
+    public void changed() { emit(json("type", "pc", "state", PcLink.state(MainActivity.this))); }
+    public void say(String text) { speakText(text); }
+    public void run(String id, JSONObject action) {
+      // The question before a call is shown on this screen, so FRIDAY comes forward first.
+      if (!foreground && "call".equals(action.optString("action"))) {
+        if (pendingUiAction != null) { PcLink.finished(id, json("status", "busy", "message", "Your phone is waiting for an answer to an earlier request.")); return; }
+        pendingUiAction = () -> mobileActions.execute(id, "mobile_action", action.toString());
+        startActivity(new Intent(MainActivity.this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)); return;
+      }
+      mobileActions.execute(id, "mobile_action", action.toString());
+    }
+  };
   /** True while this phone has no valid activation key: only the activation screen runs. */
   private boolean activationLocked;
-  static final String VERSION = "1.0.0-rc.72";
+  static final String VERSION = "1.0.0-rc.74";
   @Override public void onCreate(Bundle saved) {
     super.onCreate(saved);
     SelfDevelopment.start(this, VERSION);
@@ -115,7 +130,8 @@ public class MainActivity extends Activity {
       });
     });
     memory=new AssistantMemory(this);permissionsCenter=new PermissionsCenter(this);
-    mobileActions=new MobileActions(this,(id,result)->emit(json("type","mobile-action-result","id",id,"result",result)));
+    mobileActions=new MobileActions(this,(id,result)->{if(id.startsWith("pc-"))PcLink.finished(id,result);else emit(json("type","mobile-action-result","id",id,"result",result));});
+    PcLink.attach(this,pcHost);
     mobileActions.notify=this::emit;
     mobileActions.gemini=new MobileActions.Gemini(){
       public String key() throws Exception{return readKey();}
@@ -612,6 +628,20 @@ public class MainActivity extends Activity {
         catch (Exception | OutOfMemoryError e) { emit(json("type", "trade-data", "id", id, "ok", false, "message", "Market data nahi mila. Dobara koshish karein.")); }
       });
     }
+    /** Settings > PC: connected or not, the PC's name, the shared lists and the answers from the PC. */
+    @JavascriptInterface public String pcState() { return PcLink.state(MainActivity.this).toString(); }
+    /** Connects with the code on the PC screen, or disconnects when it is empty; the answer comes back as a "pc" event. */
+    @JavascriptInterface public void pcConnect(String code) {
+      new Thread(() -> {
+        String bad = ""; if (code == null || code.trim().isEmpty()) PcLink.disconnect(MainActivity.this); else bad = PcLink.connect(MainActivity.this, code);
+        emit(json("type", "pc", "message", bad, "state", PcLink.state(MainActivity.this)));
+      }, "friday-pc-connect").start();
+    }
+    /** Adds or changes one item of the shared plan, goals or notes. Returns "" or what is wrong. */
+    @JavascriptInterface public String pcItem(String raw) { try { return raw == null || raw.length() > 20000 ? "This could not be saved." : PcLink.edit(MainActivity.this, new JSONObject(raw)); } catch (JSONException e) { return "This could not be saved."; } }
+    /** Android's own file list; what the user picks goes to the PC. */
+    @JavascriptInterface public void pcSendFile() { runOnUiThread(() -> { try { startActivity(PcShareActivity.choose(MainActivity.this)); } catch (RuntimeException e) { emit(json("type", "pc", "message", "The file list did not open.", "state", PcLink.state(MainActivity.this))); } }); }
+    @JavascriptInterface public boolean pcAsk(String text) { return !PcLink.ask(MainActivity.this, text).isEmpty(); }
     /** Settings > Survey: connected or not, the site, how many forms, and the last problem. */
     @JavascriptInterface public String surveyState() { return Survey.state(MainActivity.this).toString(); }
     /** Connects with the pasted code, or disconnects when it is empty; the answer comes back as a "survey" event. */
@@ -1645,7 +1675,7 @@ public class MainActivity extends Activity {
   }
   @Override protected void onResume() {
     if(activationLocked){super.onResume();return;}
-    foreground=true;visible=true;LiveVoiceService.appVisible(true);super.onResume();WakeWordService.ensure(this);if(pendingWake)deliverWake();if(pendingUiAction!=null){Runnable action=pendingUiAction;pendingUiAction=null;action.run();}if(pendingLiveId!=null&&checkSelfPermission(Manifest.permission.RECORD_AUDIO)==PackageManager.PERMISSION_GRANTED)provisionLive(pendingLiveId);
+    foreground=true;visible=true;LiveVoiceService.appVisible(true);super.onResume();PcLink.nudge();WakeWordService.ensure(this);if(pendingWake)deliverWake();if(pendingUiAction!=null){Runnable action=pendingUiAction;pendingUiAction=null;action.run();}if(pendingLiveId!=null&&checkSelfPermission(Manifest.permission.RECORD_AUDIO)==PackageManager.PERMISSION_GRANTED)provisionLive(pendingLiveId);
     if(web!=null){web.onResume();web.evaluateJavascript("window.dispatchEvent(new CustomEvent('myraa:lifecycle',{detail:{active:true,backgroundLive:"+allowBackgroundLive+"}}))",null);}
     if(permissionsCenter!=null)emit(json("type","permissions","permissions",permissionsCenter.state()));
   }
@@ -1730,7 +1760,7 @@ public class MainActivity extends Activity {
     if (agentEar instanceof GatedEar) ((GatedEar) agentEar).shutdown(); else if (agentEar != null) agentEar.stop();
     agentExec.shutdownNow();
     if(activationLocked){super.onDestroy();return;}
-    pendingUiAction=null;if(mobileActions!=null)mobileActions.close();try{unregisterReceiver(stopLiveReceiver);}catch(IllegalArgumentException ignored){}
+    PcLink.detach(pcHost);pendingUiAction=null;if(mobileActions!=null)mobileActions.close();try{unregisterReceiver(stopLiveReceiver);}catch(IllegalArgumentException ignored){}
     cancelLive(); liveNetwork.shutdownNow();
     synchronized (voiceGateLock) { if (voiceGate != null) voiceGate.stop(); voiceGate = null; }
     synchronized (settingsLock) { settingsGeneration.incrementAndGet(); if (settingsConnection != null) settingsConnection.disconnect(); }

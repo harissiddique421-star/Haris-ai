@@ -82,6 +82,7 @@ export function useAppEvents(enabled = true): AppEventsState {
 
     const handle = (type: string, payload: unknown) => {
       if (type === 'character.command') window.dispatchEvent(new CustomEvent('myraa:character-command', { detail: payload }));
+      if (type === 'tab.open') window.dispatchEvent(new CustomEvent('friday:tab', { detail: payload }));
       setState((s) => {
         switch (type) {
           case "task.updated":

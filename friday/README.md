@@ -16,6 +16,14 @@ See [V2 build instructions](docs/V2-BUILD.md), [test and release status](docs/V2
 and [Android source/build](android/README.md). Release candidates are not labelled
 production-ready. Third-party character assets require separate redistribution rights.
 
+## Friday on the PC
+
+The app opens on the golden home: wake Friday, and the Plan, Phone, Memory, Goals, PC and Trading dashboards join around the
+core. Every job (a website, a timer, a chart, a question, a longer task) opens its own tab inside Friday with a soft sound;
+"Character" brings back the 3D character view. The phone app connects with a code over the home Wi-Fi (Phone > Connect phone),
+see [Android](android/README.md). "Send this file to my phone" sends the file marked in its folder; the phone sends files back
+with Share > Send to my PC. The installer comes from the "Build Friday for Windows" workflow. Code: `src/golden/`, `link/`.
+
 ## Workspace contract
 
 The repository is intentionally split into two top-level areas:

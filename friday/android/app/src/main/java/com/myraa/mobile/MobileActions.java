@@ -432,6 +432,16 @@ public final class MobileActions {
         finish(id,"saved","Saved "+doc.name+" in Downloads/FRIDAY"+(opened?" and opened it.":". No app here opens this file type, but it is in your Downloads."));return;
       }
       if("scan_document".equals(action)){scanDocument(id,args);return;}
+      if("ask_pc".equals(action)){
+        String ask=args.optString("pc_request").trim();
+        new Thread(()->{JSONObject v;try{v=PcLink.askAndWait(activity,ask,45_000);}catch(JSONException e){v=status("failed","The PC could not be asked.");}JSONObject r=v;main.post(()->finish(id,r));},"friday-pc-ask").start();return;
+      }
+      if("send_to_pc".equals(action)){
+        if(!PcLink.paired(activity)){finish(id,"needs_setup","No PC is connected. Tell the user: on the PC open Phone and press Connect phone, then type that code here in Settings > PC.");return;}
+        String title=args.optString("title","").trim();Documents.Found f=title.isEmpty()?null:Documents.find(activity,title);
+        boolean opened=launcher.open(f==null?PcShareActivity.choose(activity):PcShareActivity.send(activity,f.uri));
+        finish(id,opened?"opened":"unavailable",!opened?"The send screen did not open.":f==null?"The file list is open. Ask the user to tap the file; it then goes to the PC.":"Sending "+f.name+" to the PC. The screen shows how far it is.");return;
+      }
       if("survey".equals(action)){survey(id,args.optString("survey_command","status"));return;}
       if("research_report".equals(action)){researchReport(id,args);return;}
       if("build_website".equals(action)){buildWebsite(id,args);return;}
