@@ -9,7 +9,7 @@ import type { Orb } from './home/orb';
 import { hudIcon, topbarHtml, homeHtml, navHtml, TOOLS, COMMANDS, weatherLook, weatherSvg, zoneCity, ago, activityText, modeLook } from './home/hud';
 import homeStage from '../../branding/home/stage.webp';
 import { MyraaAudioSession, LIVE_MIC_CONSTRAINTS, LIVE_MIC_HIGHPASS_HZ, base64ArrayBuffer, type LiveState } from '../lib/audio';
-import { MobileLiveTransport, liveResume, liveMic } from './LiveTransport';
+import { MobileLiveTransport, liveResume, liveMic, heldTurn } from './LiveTransport';
 import { voiceGroups, voiceLabel } from './voices';
 import { TaskTracker } from './tasks';
 import { liveRecovery, reconnectDelay, ONLINE_WAIT_MS } from './recovery';
@@ -545,7 +545,7 @@ app.innerHTML = `
       <label>Words and names I use<textarea id="user-words" rows="3" maxlength="4000" placeholder="One per line, e.g. Lookism - Korean webtoon. Helps FRIDAY hear them right in Live voice."></textarea></label><small class="muted">FRIDAY also learns a word when you correct it by voice ("Africa nahi, Lookism").</small>
       <label>Gemini API key<input id="key" type="password" autocomplete="off" placeholder="Enter your own key"></label><p id="key-state" class="muted"></p>
       <label>Text model<input id="model" autocomplete="off" placeholder="Model identifier"></label>
-      <label>Live voice model<input id="live-model" autocomplete="off" placeholder="gemini-3.8-live"></label>
+      <label>Live voice model<input id="live-model" autocomplete="off" placeholder="gemini-4-live"></label>
       <label>Language<select id="language"><option value="ur-PK">Urdu / Roman Urdu (Pakistan)</option><option value="hi-IN">Hindi / Hinglish</option><option value="en-IN">English (India)</option><option value="en-US">English</option></select></label>
       <button id="save" class="primary">Save settings</button><button id="check-connection">Check key &amp; model</button><p id="settings-status" class="muted" role="status" aria-live="polite"></p>
     </div>
@@ -1182,7 +1182,7 @@ function append(role: string, text: string) {
 function renderHistory(all = false) { el('messages').replaceChildren(); for (const turn of (all ? state.history : state.history.slice(-4))) append(turn.role, turn.text); }
 function refreshSettings() {
   el<HTMLInputElement>('model').value = state.model;
-  el<HTMLInputElement>('live-model').value = state.liveModel || 'gemini-3.8-live';
+  el<HTMLInputElement>('live-model').value = state.liveModel || 'gemini-4-live';
   el<HTMLSelectElement>('quality').value = state.quality;
   el<HTMLSelectElement>('language').value = state.language;
   el<HTMLInputElement>('spoken').checked = state.spokenReplies === true;
@@ -1666,7 +1666,7 @@ function startAgentic(startedBy: string) {
 }
 el('voice').onclick = () => {
   // A call the user starts is fresh; an automatic retry keeps its counters and may resume the conversation.
-  if (!autoRetry) { const waiting = !!onlineWait; cancelOnlineWait(); carryOverWords = ''; unansweredWords = ''; liveFallbacks = 0; liveReconnects = 0; liveResume.handle = ''; liveResume.resuming = false; liveResume.handoff = false; liveMic.muted = false; liveMic.ended = false; updateMicButton();
+  if (!autoRetry) { const waiting = !!onlineWait; cancelOnlineWait(); carryOverWords = ''; heldTurn.clear(); unansweredWords = ''; liveFallbacks = 0; liveReconnects = 0; liveResume.handle = ''; liveResume.resuming = false; liveResume.handoff = false; liveMic.muted = false; liveMic.ended = false; updateMicButton();
     // A dropped call was still waiting for the network: the phone's call service is running, so this call reuses it.
     if (waiting) { liveHealing = ''; liveResume.handoff = !!bridge?.reconnectLive; } }
   // Who started this call decides the opening line; an automatic reconnect continues without one.
@@ -1704,8 +1704,8 @@ el('voice').onclick = () => {
       const recovery = liveRecovery(message, { fallbacks: liveFallbacks, reconnects: liveReconnects, online: navigator.onLine !== false, visible: document.visibilityState === 'visible' || inBackground, resuming });
       // Recovering keeps the phone's call service (and the paused wake word) running, so it also works in the background.
       const handoff = recovery !== 'none' && !!bridge?.reconnectLive && (recovery === 'reconnect' || recovery === 'wait_online' || !!bridge?.nextLiveModel);
-      // Words the user said that FRIDAY had not answered yet: handed to the next connection (not for a fresh call on another model).
-      carryOverWords = recovery === 'reconnect' || recovery === 'wait_online' ? unansweredWords.trim() : ''; unansweredWords = '';
+      // Words the user said that FRIDAY had not answered yet (the new connection repeats their voice itself when it still has it): handed to the next connection (not for a fresh call on another model).
+      carryOverWords = (recovery === 'reconnect' || recovery === 'wait_online') && !heldTurn.waiting ? unansweredWords.trim() : ''; unansweredWords = '';
       liveResume.handoff = handoff;
       stopVoice(handoff);
       if (handoff) backgroundLive = inBackground;

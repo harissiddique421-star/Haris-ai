@@ -5,10 +5,10 @@ import { liveRecovery, reconnectDelay, SESSION_ENDING, MAX_RECONNECTS, type Reco
 const ok: RecoveryState = { fallbacks: 0, reconnects: 0, online: true, visible: true, resuming: false };
 const drop = (code: number, when = 'during the call', reason = '') => `Gemini Live disconnected ${when} (code ${code}${reason ? ': ' + reason : ''}). Check your key, quota and Live model in Settings.`;
 
-test('quota refusal switches to the next Live model, at most twice', () => {
+test('quota refusal switches to the next Live model, at most three times', () => {
   assert.equal(liveRecovery(drop(1011, 'while starting', 'Quota exceeded'), ok), 'switch_model');
   assert.equal(liveRecovery(drop(1011, 'during the call', 'RESOURCE_EXHAUSTED'), ok), 'switch_model');
-  assert.equal(liveRecovery(drop(1011, 'while starting', 'Quota exceeded'), { ...ok, fallbacks: 2 }), 'none');
+  assert.equal(liveRecovery(drop(1011, 'while starting', 'Quota exceeded'), { ...ok, fallbacks: 3 }), 'none');
 });
 
 test('a model the key cannot use switches model while starting', () => {
@@ -61,5 +61,5 @@ test('a socket error or slow resume during a running call reconnects', () => {
 });
 
 test('reconnects back off', () => {
-  assert.deepEqual([0, 1, 2, 3, 9].map(reconnectDelay), [900, 2000, 4000, 8000, 8000]);
+  assert.deepEqual([0, 1, 2, 3, 9].map(reconnectDelay), [400, 2000, 4000, 8000, 8000]);
 });

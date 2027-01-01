@@ -10,10 +10,15 @@ import java.util.*;
  */
 final class LiveModels {
   private LiveModels(){}
-  static final String DEFAULT="gemini-3.8-live";
+  /** Free and paid keys; Google's fast default mode starts speaking much sooner than 3.8 Live (no thinkingLevel is sent). */
+  static final String DEFAULT="gemini-4-live";
+  static final String LIVE_3_8="gemini-3.8-live";
   /** Google lists its earliest shutdown as 31 March 2027. */
   static final String NATIVE_2_5="gemini-2.5-flash-native-audio-preview-12-2025";
-  static final List<String> ALL=Collections.unmodifiableList(Arrays.asList(DEFAULT,NATIVE_2_5,"gemini-live-1"));
+  static final List<String> ALL=Collections.unmodifiableList(Arrays.asList(DEFAULT,LIVE_3_8,NATIVE_2_5,"gemini-live-1"));
+
+  /** Models an earlier FRIDAY saved by itself (its default, or after a refusal); they move to DEFAULT once. A typed model stays. */
+  static boolean outdated(String saved){return LIVE_3_8.equals(saved)||NATIVE_2_5.equals(saved);}
 
   /** The model to try after this one was refused. It goes round, so a call can reach every model whichever is saved. */
   static String next(String refused){return ALL.get((ALL.indexOf(refused==null?"":refused.trim())+1)%ALL.size());}
