@@ -218,11 +218,6 @@ FRIDAY to run unrestricted in battery settings for the best results.
 
 ## Holographic home screen (rc.65)
 
-**Since rc.77** the home screen shows only the globe, "Here with you", Chat, the microphone and More Tools. A net of
-nerve cells lives around the globe and its fibres run to the three buttons (`src/mobile/home/neurons.ts`; it stands
-still when animations are off and stops when nobody sees it). Everything else described below, the cards and all
-quick actions, is in **More Tools**.
-
 The home screen follows the owner's design: a moving orb over a platform, glass panels, ten quick actions, recent
 activity and AI tools (`src/mobile/home`). Tap the orb to show Haris AI in 3D, and "Orb" to go back; the 3D model is
 loaded only when she is chosen. The orb (one 2D canvas, about 30 fps) and the readings stop when the screen is hidden.

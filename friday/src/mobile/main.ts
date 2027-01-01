@@ -6,8 +6,7 @@ import { noteMatches, noteGroups, type Note } from './notes';
 import './mobile.css';
 import './home/home.css';
 import type { Orb } from './home/orb';
-import type { Neurons } from './home/neurons';
-import { hudIcon, topbarHtml, homeHtml, extrasHtml, navHtml, TOOLS, COMMANDS, weatherLook, weatherSvg, zoneCity, ago, activityText, modeLook } from './home/hud';
+import { hudIcon, topbarHtml, homeHtml, navHtml, TOOLS, COMMANDS, weatherLook, weatherSvg, zoneCity, ago, activityText, modeLook } from './home/hud';
 import homeStage from '../../branding/home/stage.webp';
 import { MyraaAudioSession, LIVE_MIC_CONSTRAINTS, LIVE_MIC_HIGHPASS_HZ, base64ArrayBuffer, type LiveState } from '../lib/audio';
 import { MobileLiveTransport, liveResume, liveMic } from './LiveTransport';
@@ -507,7 +506,7 @@ app.innerHTML = `
   <div id="boot" class="boot" aria-hidden="true"><div class="boot-ring"><img src="${fridayLogo}" alt=""></div><h1>FRIDAY <em>AI</em></h1><p class="boot-sub">PERSONAL AI ASSISTANT</p><p class="boot-tag">Smarter · Faster · Always with you</p><div class="boot-bar"><i></i></div><p class="boot-status">INITIALIZING SYSTEMS…</p><p class="boot-version" id="boot-version"></p></div>
   ${topbarHtml(hudIcon.gear)}
   <main>
-    ${homeHtml(homeStage)}
+    ${homeHtml(icon, homeStage)}
     <section id="chat-view" class="view conversation" aria-label="Chat">
       <div class="section-heading"><span>CONVERSATION</span><button id="history-toggle">History</button></div>
       <div id="messages" role="log" aria-live="polite"></div>
@@ -525,8 +524,8 @@ app.innerHTML = `
     <button id="listen-stop" class="listen-stop" aria-label="End call"><i></i></button>
   </section>
   ${navHtml(icon)}
-  <dialog id="commands-panel" class="settings"><div class="settings-top"><span class="icon-button" style="visibility:hidden"></span><h2>More Tools</h2><form method="dialog"><button class="icon-button" aria-label="Close More Tools">×</button></form></div>
-    ${extrasHtml(icon)}<p class="group">FILES, CAMERA AUR NAMAZ</p><div id="tool-grid" class="sheet-grid"></div><div id="command-list"></div></dialog>
+  <dialog id="commands-panel" class="settings"><div class="settings-top"><span class="icon-button" style="visibility:hidden"></span><h2>Commands</h2><form method="dialog"><button class="icon-button" aria-label="Close commands">×</button></form></div>
+    <p class="group">MORE TOOLS</p><div id="tool-grid" class="sheet-grid"></div><div id="command-list"></div></dialog>
   ${PANEL_HTML}
   <dialog id="city-panel" class="city"><form method="dialog"><label>Kis shehar ka mausam dikhaun?<input id="city-name" maxlength="60" autocomplete="off" enterkeyhint="done"></label><small class="muted">Sirf shehar ka naam Open-Meteo ko jata hai, aapki location nahi.</small><button class="primary" value="save">Save</button><button value="cancel" type="button" id="city-cancel">Cancel</button></form></dialog>
   <dialog id="settings-panel" class="settings"><div class="settings-top"><button id="settings-back" class="icon-button" aria-label="Back">←</button><h2 id="settings-title">Settings</h2><form method="dialog"><button class="icon-button" aria-label="Close settings">×</button></form></div>
@@ -2052,6 +2051,8 @@ tradePanel = new TradePanel(tradeDesk, {
 });
 for (const button of document.querySelectorAll<HTMLButtonElement>('[data-quick]')) button.onclick = () => {
   const quick = button.dataset.quick!;
+  if (quick === 'settings') { el('settings').click(); return; }
+  if (quick === 'more') { openCommands(); return; }
   if (quick === 'automation') { void openSettingsPage('memory'); return; }
   if (quick === 'control') { void openSettingsPage('permissions'); return; }
   if (quick === 'research') { fillMessage('Research karo: '); return; }
@@ -2068,10 +2069,7 @@ for (const button of document.querySelectorAll<HTMLButtonElement>('[data-quick]'
   });
 };
 // ---- Home screen: the orb, the phone's live numbers, weather and recent activity ----
-function openCommands() { el<HTMLDialogElement>('commands-panel').showModal(); renderExtras(); }
-function renderExtras() { renderStats(); refreshHudState(); renderRecent(); renderWeather(); }
-// Each of these leads somewhere else, so the sheet gets out of the way first.
-el('home-extras').addEventListener('click', event => { if ((event.target as HTMLElement).closest('button')) el<HTMLDialogElement>('commands-panel').close(); }, true);
+function openCommands() { el<HTMLDialogElement>('commands-panel').showModal(); }
 async function openSettingsPage(page: string) {
   await (el('settings').onclick as any)?.();
   if (el<HTMLDialogElement>('settings-panel').open) document.querySelector<HTMLButtonElement>(`#settings-panel [data-go="${page}"]`)?.click();
@@ -2088,7 +2086,7 @@ for (const group of COMMANDS) {
   el('command-list').append(title, box);
 }
 /** Loaded as its own file: the build scrambles this main file, and the orb's drawing loop has to stay fast. */
-let orb: Orb | null = null, neurons: Neurons | null = null;
+let orb: Orb | null = null;
 /** The same orb on the Live call screen, where it moves with the voices. */
 let callOrb: Orb | null = null;
 /** Kept so a call that starts before the orb has loaded still shows its connecting animation. */
@@ -2100,16 +2098,15 @@ function voiceLevel() {
   analyser.getByteFrequencyData(orbData); let sum = 0; for (const v of orbData) sum += v;
   return Math.min(1, sum / (orbData.length * 255) * 2.4);
 }
-void import('./home/neurons').then(m => { neurons = new m.Neurons(el<HTMLCanvasElement>('neuron-canvas'), el('home-view')); homeActive(); });
 void import('./home/orb').then(m => { orb = new m.Orb(el<HTMLCanvasElement>('orb-canvas')); orb.source = voiceLevel; callOrb = new m.Orb(el<HTMLCanvasElement>('call-canvas'), el('call-orb')); callOrb.source = voiceLevel; callOrb.link(callLink); renderHud(); homeActive(); });
 const homeSeen = () => foreground && !document.hidden && el('home-view').classList.contains('active') && el('listening').hidden && !document.querySelector('dialog[open]');
 /** The orb and the phone readings run only while the home screen can really be seen. */
-function homeActive() { if (homeSeen() && homeCentre() === 'orb') { orb?.start(); neurons?.start(); } else { orb?.stop(); neurons?.stop(); } if (!el('listening').hidden && !document.hidden) callOrb?.start(); else callOrb?.stop(); }
+function homeActive() { if (homeSeen() && homeCentre() === 'orb') orb?.start(); else orb?.stop(); if (!el('listening').hidden && !document.hidden) callOrb?.start(); else callOrb?.stop(); }
 function setCentre(centre: 'orb' | 'haris') {
   try { localStorage.setItem('friday.homeCentre', centre); } catch { /* this session only */ }
-  centreNow = centre; el('stage').dataset.centre = centre; el('neuron-canvas').hidden = centre !== 'orb'; homeActive(); void loadAvatar();
+  centreNow = centre; el('stage').dataset.centre = centre; homeActive(); void loadAvatar();
 }
-el('stage').dataset.centre = homeCentre();  el('neuron-canvas').hidden = homeCentre() !== 'orb';
+el('stage').dataset.centre = homeCentre();
 el('orb-tap').onclick = () => setCentre('haris');
 el('show-orb').onclick = () => setCentre('orb');
 el('system-card').onclick = () => { showView('chat'); append('user', 'Health check'); void runTyped({ action: 'health_check' }); };
@@ -2176,7 +2173,7 @@ el('city-panel').addEventListener('close', () => {
   weatherAskedAt = 0; el('weather-text').textContent = 'Loading…'; renderWeather();
 });
 let homeTicks = 0;
-function homeTick() { homeActive(); if (!document.hidden && el<HTMLDialogElement>('commands-panel').open) { renderStats(); return; } if (homeSeen() && homeTicks++ % 6 === 0) refreshHudState(); }
+function homeTick() { homeActive(); if (!homeSeen()) return; renderStats(); if (homeTicks++ % 6 === 0) { refreshHudState(); renderRecent(); renderWeather(); } }
 function refreshHudState() { if (bridge) try { const now = JSON.parse(bridge.getState()); state.wake = now.wake; state.autonomy = now.autonomy; state.keyConfigured = now.keyConfigured; } catch { /* keep the last */ } renderHud(); }
 setInterval(homeTick, 4000);
 for (const id of ['settings-panel', 'commands-panel', 'city-panel', 'trade-panel']) el(id).addEventListener('close', () => { homeTicks = 0; homeTick(); });
